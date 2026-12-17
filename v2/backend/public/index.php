@@ -8,9 +8,11 @@ Dotenv\Dotenv::createImmutable(__DIR__ . '/..')->safeLoad();
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => ($_ENV['APP_ENV'] ?? '') === 'prod']);
 session_start();
 
-App\App::create(fn () => new PDO(
-    sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $_ENV['DB_HOST'], $_ENV['AUTH_DB']),
+$connect = fn (string $db) => new PDO(
+    sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $_ENV['DB_HOST'], $db),
     $_ENV['DB_USER'],
     $_ENV['DB_PASS'],
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-))->run();
+);
+
+App\App::create(fn () => $connect($_ENV['AUTH_DB']), fn () => $connect($_ENV['POSTFIX_DB']))->run();

@@ -12,7 +12,7 @@ use Slim\Factory\AppFactory;
 final class App
 {
     /** @param callable():PDO $db connexion paresseuse (base d'authentification) */
-    public static function create(callable $db): SlimApp
+    public static function create(callable $db, ?callable $amavis = null): SlimApp
     {
         $app = AppFactory::create();
         $app->addBodyParsingMiddleware();
@@ -71,6 +71,10 @@ final class App
             }
             return $json($r, ['status' => 'ok']);
         });
+
+        if ($amavis) {
+            Wblist::routes($app, $amavis, $json);
+        }
 
         return $app;
     }
