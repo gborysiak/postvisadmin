@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import Quarantine from './components/Quarantine.vue'
 import Wblist from './components/Wblist.vue'
 
 type Me = { username: string; role: 'global' | 'domain' | 'user'; domains: string[] }
@@ -10,6 +11,7 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const me = ref<Me | null>(null)
+const view = ref<'quarantine' | 'lists'>('quarantine')
 
 const initial = computed(() => (me.value?.username[0] ?? '?').toUpperCase())
 
@@ -68,8 +70,12 @@ async function logout() {
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7.5 8 6 8-6" />
           </svg>
-          PostVis Admin
+          <span class="name">PostVis Admin</span>
         </span>
+        <nav class="nav" aria-label="Navigation">
+          <button :class="{ on: view === 'quarantine' }" :aria-current="view === 'quarantine'" @click="view = 'quarantine'">Quarantaine</button>
+          <button :class="{ on: view === 'lists' }" :aria-current="view === 'lists'" @click="view = 'lists'">Listes</button>
+        </nav>
         <span class="who">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
           <span class="id">
@@ -82,7 +88,8 @@ async function logout() {
     </header>
 
     <main class="page">
-      <Wblist :username="me.username" :role="me.role" />
+      <Quarantine v-if="view === 'quarantine'" />
+      <Wblist v-else :username="me.username" :role="me.role" />
     </main>
   </template>
 </template>
@@ -112,9 +119,15 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
 .page { max-width: 980px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 
 .brand, .who button { white-space: nowrap; }
+.nav { display: inline-flex; gap: 0.25rem; margin-right: auto; margin-left: 1rem; }
+.nav button { border: 0; background: transparent; color: var(--muted); padding: 0.4rem 0.8rem; }
+.nav button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.nav button.on { color: var(--accent); background: var(--accent-soft); }
 
 @media (max-width: 640px) {
-  .id { display: none; }
+  .id, .avatar, .name { display: none; }
+  .nav { margin-left: 0.4rem; }
+  .nav button, .who button { padding: 0.4rem 0.6rem; font-size: 0.9rem; }
   .bar { padding: 0.6rem 1rem; }
   .page { padding: 1rem; }
 }
