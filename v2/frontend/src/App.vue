@@ -1,25 +1,35 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import Wblist from './components/Wblist.vue'
 
 type Me = { username: string; role: 'global' | 'domain' | 'user'; domains: string[] }
-const roleLabel = { global: 'super-admin', domain: 'admin de domaine', user: 'utilisateur' }
+const roleLabel = { global: 'Super-admin', domain: 'Admin de domaine', user: 'Utilisateur' }
 
 const username = ref('')
 const password = ref('')
 const error = ref('')
+const busy = ref(false)
 const me = ref<Me | null>(null)
+
+const initial = computed(() => (me.value?.username[0] ?? '?').toUpperCase())
 
 async function login() {
   error.value = ''
-  const r = await fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: username.value, password: password.value }),
-  })
-  if (r.ok) me.value = await r.json()
-  else error.value = 'Identifiant ou mot de passe invalide'
-  password.value = ''
+  busy.value = true
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username.value, password: password.value }),
+    })
+    if (r.ok) me.value = await r.json()
+    else error.value = 'Identifiant ou mot de passe invalide'
+  } catch {
+    error.value = 'Serveur injoignable'
+  } finally {
+    password.value = ''
+    busy.value = false
+  }
 }
 
 async function logout() {
@@ -29,28 +39,83 @@ async function logout() {
 </script>
 
 <template>
-  <main class="box">
-    <h1>PostVis Admin</h1>
-    <template v-if="!me">
-      <form @submit.prevent="login">
-        <input v-model="username" placeholder="Adresse e-mail" autocomplete="username" required />
-        <input v-model="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required />
-        <button>Se connecter</button>
-        <p v-if="error" class="err">{{ error }}</p>
-      </form>
-    </template>
-    <template v-else>
-      <p>Connecté : <b>{{ me.username }}</b> ({{ roleLabel[me.role] }}) — {{ me.domains.join(', ') }}</p>
-      <button @click="logout">Se déconnecter</button>
+  <div v-if="!me" class="auth">
+    <form class="card login" @submit.prevent="login">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7.5 8 6 8-6" />
+        </svg>
+      </div>
+      <h1>PostVis Admin</h1>
+      <p class="muted sub">Connectez-vous avec votre adresse e-mail</p>
+
+      <label>Adresse e-mail
+        <input v-model="username" type="email" autocomplete="username" required autofocus />
+      </label>
+      <label>Mot de passe
+        <input v-model="password" type="password" autocomplete="current-password" required />
+      </label>
+
+      <p v-if="error" class="alert" role="alert">{{ error }}</p>
+      <button class="btn-primary" :disabled="busy">{{ busy ? 'Connexion…' : 'Se connecter' }}</button>
+    </form>
+  </div>
+
+  <template v-else>
+    <header class="top">
+      <div class="bar">
+        <span class="brand">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7.5 8 6 8-6" />
+          </svg>
+          PostVis Admin
+        </span>
+        <span class="who">
+          <span class="avatar" aria-hidden="true">{{ initial }}</span>
+          <span class="id">
+            <b>{{ me.username }}</b>
+            <small class="muted">{{ roleLabel[me.role] }} · {{ me.domains.join(', ') }}</small>
+          </span>
+          <button @click="logout">Se déconnecter</button>
+        </span>
+      </div>
+    </header>
+
+    <main class="page">
       <Wblist :username="me.username" :role="me.role" />
-    </template>
-  </main>
+    </main>
+  </template>
 </template>
 
 <style scoped>
-.box { max-width: 760px; margin: 6vh auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
-form:not(.add) { max-width: 360px; }
-form { display: grid; gap: .6rem; }
-input, button { padding: .6rem; font-size: 1rem; }
-.err { color: #b00020; }
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.login { width: 100%; max-width: 380px; padding: 2rem; display: grid; gap: 0.9rem; }
+.logo {
+  width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
+  color: var(--accent); background: var(--accent-soft);
+}
+.login h1 { font-size: 1.5rem; }
+.sub { margin: -0.4rem 0 0.4rem; }
+label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
+.login button { margin-top: 0.3rem; padding: 0.7rem 1rem; }
+
+.top { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+.bar { max-width: 980px; margin: 0 auto; padding: 0.7rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 650; color: var(--accent); }
+.who { display: inline-flex; align-items: center; gap: 0.75rem; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--on-accent); background: var(--accent); font-weight: 600;
+}
+.id { display: grid; line-height: 1.2; }
+.id small { font-size: 0.78rem; }
+.page { max-width: 980px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+
+.brand, .who button { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .id { display: none; }
+  .bar { padding: 0.6rem 1rem; }
+  .page { padding: 1rem; }
+}
 </style>
