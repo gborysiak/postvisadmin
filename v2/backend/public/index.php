@@ -15,4 +15,13 @@ $connect = fn (string $db) => new PDO(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
 );
 
-App\App::create(fn () => $connect($_ENV['AUTH_DB']), fn () => $connect($_ENV['POSTFIX_DB']))->run();
+// Libération de quarantaine : socket AM.PDP d'Amavis (ex. 127.0.0.1:9998). Absent = libération désactivée.
+$pdp = empty($_ENV['AMAVIS_PDP']) ? null : function () {
+    $s = @stream_socket_client('tcp://' . $_ENV['AMAVIS_PDP'], $errno, $err, 5);
+    if ($s) {
+        stream_set_timeout($s, 10);
+    }
+    return $s;
+};
+
+App\App::create(fn () => $connect($_ENV['AUTH_DB']), fn () => $connect($_ENV['POSTFIX_DB']), $pdp)->run();

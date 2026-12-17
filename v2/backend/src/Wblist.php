@@ -20,7 +20,7 @@ final class Wblist
     public static function routes(SlimApp $app, callable $amavis, callable $json): void
     {
         $auth = function (Req $q, Handler $h) use ($json): Res {
-            if (empty($_SESSION['username'])) {
+            if (!Scope::authenticated()) {
                 return $json(new Response(), ['error' => 'unauthenticated'], 401);
             }
             return $h->handle($q);
@@ -32,7 +32,7 @@ final class Wblist
                 $wb = ($p['wb'] ?? 'B') === 'W' ? 'W' : 'B';
                 $limit = max(1, min(500, (int) ($p['limit'] ?? 50)));
                 $offset = max(0, (int) ($p['offset'] ?? 0));
-                [$where, $args] = self::scope('u.email');
+                [$where, $args] = Scope::sql('u.email');
 
                 $st = $amavis()->prepare(
                     "SELECT w.rid, w.sid, w.wb, m.email AS sender, u.email AS recipient
@@ -58,7 +58,7 @@ final class Wblist
                 if (!in_array($wb, ['W', 'B'], true) || $sender === '' || strlen($sender) > 255 || $recipient === '') {
                     return $json($r, ['error' => 'invalid_input'], 422);
                 }
-                if (!self::allowed($recipient)) {
+                if (!Scope::allows($recipient)) {
                     return $json($r, ['error' => 'forbidden'], 403);
                 }
 
@@ -89,7 +89,7 @@ final class Wblist
                 $st->execute([(int) $a['rid']]);
                 $email = $st->fetchColumn();
                 // 404 aussi hors portée : ne pas révéler l'existence d'entrées d'autres domaines.
-                if ($email === false || !self::allowed(strtolower((string) $email))) {
+                if ($email === false || !Scope::allows((string) $email)) {
                     return $json($r, ['error' => 'not_found'], 404);
                 }
                 $del = $pdo->prepare('DELETE FROM wblist WHERE rid = ? AND sid = ?');
@@ -105,37 +105,5 @@ final class Wblist
         $st->execute([$email]);
         $id = $st->fetchColumn();
         return $id === false ? null : (int) $id;
-    }
-
-    /** Fragment SQL + paramètres limitant à la portée de la session. */
-    private static function scope(string $col): array
-    {
-        $role = $_SESSION['role'] ?? 'user';
-        if ($role === 'global') {
-            return ['1=1', []];
-        }
-        if ($role === 'domain') {
-            // Un nom de domaine ne contient ni % ni _ : on ignore tout ce qui n'en est pas un.
-            $doms = array_values(array_filter((array) ($_SESSION['domains'] ?? []), fn ($d) => preg_match('/^[a-z0-9.-]+$/i', (string) $d)));
-            if (!$doms) {
-                return ['0=1', []];
-            }
-            $or = implode(' OR ', array_fill(0, count($doms), "$col LIKE ?"));
-            return ["($or)", array_map(fn ($d) => '%@' . strtolower($d), $doms)];
-        }
-        return ["$col = ?", [strtolower((string) $_SESSION['username'])]];
-    }
-
-    private static function allowed(string $email): bool
-    {
-        $role = $_SESSION['role'] ?? 'user';
-        if ($role === 'global') {
-            return true;
-        }
-        if ($role === 'domain') {
-            $dom = substr(strrchr($email, '@') ?: '', 1);
-            return $dom !== '' && in_array($dom, array_map('strtolower', (array) ($_SESSION['domains'] ?? [])), true);
-        }
-        return $email === strtolower((string) $_SESSION['username']);
     }
 }
