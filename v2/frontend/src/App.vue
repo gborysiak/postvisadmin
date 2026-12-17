@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-type Me = { username: string; domain: string; isadmin: boolean }
+type Me = { username: string; role: 'global' | 'domain' | 'user'; domains: string[] }
+const roleLabel = { global: 'super-admin', domain: 'admin de domaine', user: 'utilisateur' }
 
 const username = ref('')
 const password = ref('')
@@ -38,7 +39,7 @@ async function logout() {
       </form>
     </template>
     <template v-else>
-      <p>Connecté : <b>{{ me.username }}</b> ({{ me.isadmin ? 'super-admin' : 'utilisateur' }})</p>
+      <p>Connecté : <b>{{ me.username }}</b> ({{ roleLabel[me.role] }}) — {{ me.domains.join(', ') }}</p>
       <button @click="logout">Se déconnecter</button>
     </template>
   </main>

@@ -31,19 +31,37 @@ final class App
             $user = (string) ($b['username'] ?? '');
             $pass = (string) ($b['password'] ?? '');
 
-            $st = $db()->prepare('SELECT password, isadmin, domain, active FROM mailbox WHERE username = ?');
+            $pdo = $db();
+            $st = $pdo->prepare('SELECT password, isadmin, isglobaladmin, domain, active, expired FROM mailbox WHERE username = ?');
             $st->execute([$user]);
             $row = $st->fetch(PDO::FETCH_ASSOC);
 
-            // Message unique : ne pas révéler si le compte existe.
-            if (!$row || !password_verify($pass, $row['password']) || (int) $row['active'] !== 1) {
+            // Message unique : ne pas révéler si le compte existe (ni s'il est désactivé ou expiré).
+            if (!$row || !password_verify($pass, $row['password']) || (int) $row['active'] !== 1
+                || strtotime((string) $row['expired']) <= time()) {
                 return $json($r, ['error' => 'invalid_credentials'], 401);
+            }
+
+            // Rôles iRedMail : isglobaladmin > isadmin (admin de domaines listés dans domain_admins) > utilisateur.
+            $role = 'user';
+            $domains = [$row['domain']];
+            if ((int) $row['isglobaladmin'] === 1) {
+                $role = 'global';
+            } elseif ((int) $row['isadmin'] === 1) {
+                $role = 'domain';
+                $da = $pdo->prepare('SELECT domain FROM domain_admins WHERE username = ? AND active = 1');
+                $da->execute([$user]);
+                $domains = $da->fetchAll(PDO::FETCH_COLUMN);
             }
             if (session_status() === PHP_SESSION_ACTIVE) {
                 session_regenerate_id(true);
                 $_SESSION['username'] = $user; // jamais le hash en session
             }
-            return $json($r, ['username' => $user, 'domain' => $row['domain'], 'isadmin' => (int) $row['isadmin'] === 1]);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['role'] = $role;
+                $_SESSION['domains'] = $domains;
+            }
+            return $json($r, ['username' => $user, 'role' => $role, 'domains' => $domains]);
         });
 
         $app->post('/api/logout', function (Req $q, Res $r) use ($json) {
