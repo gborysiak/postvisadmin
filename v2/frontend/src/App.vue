@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Wblist from './components/Wblist.vue'
 
 type Me = { username: string; role: 'global' | 'domain' | 'user'; domains: string[] }
 const roleLabel = { global: 'super-admin', domain: 'admin de domaine', user: 'utilisateur' }
@@ -41,12 +42,14 @@ async function logout() {
     <template v-else>
       <p>Connecté : <b>{{ me.username }}</b> ({{ roleLabel[me.role] }}) — {{ me.domains.join(', ') }}</p>
       <button @click="logout">Se déconnecter</button>
+      <Wblist :username="me.username" :role="me.role" />
     </template>
   </main>
 </template>
 
 <style scoped>
-.box { max-width: 360px; margin: 10vh auto; font-family: system-ui, sans-serif; }
+.box { max-width: 760px; margin: 6vh auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
+form:not(.add) { max-width: 360px; }
 form { display: grid; gap: .6rem; }
 input, button { padding: .6rem; font-size: 1rem; }
 .err { color: #b00020; }
