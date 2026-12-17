@@ -1,0 +1,16 @@
+{
+    "name": "postvisadmin/backend",
+    "require": {
+        "php": "^8.3",
+        "slim/slim": "^4",
+        "slim/psr7": "^1.8",
+        "vlucas/phpdotenv": "^5.8"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12"
+    },
+    "autoload": {
+        "psr-4": { "App\\": "src/" }
+    },
+    "config": { "sort-packages": true }
+}
