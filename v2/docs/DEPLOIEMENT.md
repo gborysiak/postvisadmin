@@ -73,7 +73,7 @@ Droits : le code (`backend`, `frontend`, `tools`) appartient à `root` et n'est 
 
 ```
 cp /var/www/html/postvisadmin-v2/deploy/nginx-postvis.conf /etc/nginx/conf.d/postvis.conf
-# adapter : server_name, chemins des certificats, socket php-fpm (/run/php/php8.1-fpm.sock : vérifier avec `ls /run/php/`)
+# adapter : server_name, chemins des certificats, `fastcgi_pass` (le vhost utilise l'upstream `php_workers` d'iRedMail, le même que l'ancienne application ; sur une installation sans iRedMail, le remplacer par `unix:/run/php/php8.1-fpm.sock`, à vérifier avec `ls /run/php/`)
 nginx -t && systemctl reload nginx
 ```
 
