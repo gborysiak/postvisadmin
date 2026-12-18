@@ -55,7 +55,7 @@ final class Admins
             // role = none (retirer) | domain (+ domains) | global
             $g->put('/{username:[^/]+}', function (Req $q, Res $r, array $a) use ($db, $json) {
                 $b = (array) $q->getParsedBody();
-                $user = rawurldecode($a['username']);
+                $user = $a['username']; // déjà décodé par Slim : ne pas décoder une seconde fois
                 $role = $b['role'] ?? null;
                 if (!in_array($role, ['none', 'domain', 'global'], true)) {
                     return $json($r, ['error' => 'invalid_role'], 422);

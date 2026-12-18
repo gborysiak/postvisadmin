@@ -141,6 +141,12 @@ final class DomainsAdminsTest extends TestCase
         $this->assertSame('b.fr', $this->column('SELECT domain FROM domain_admins WHERE username="u@a.fr"'));
     }
 
+    public function testUsernameDecodedOnlyOnce(): void
+    {
+        $this->assertSame(200, $this->call('PUT', '/api/admins/u%40a.fr', ['role' => 'global'])[0]);       // %40 = @
+        $this->assertSame(404, $this->call('PUT', '/api/admins/u%2540a.fr', ['role' => 'global'])[0]);     // %2540 = « %40 » littéral, pas @
+    }
+
     public function testGrantValidation(): void
     {
         foreach ([[], ['role' => 'root'], ['role' => 'domain'], ['role' => 'domain', 'domains' => []], ['role' => 'domain', 'domains' => [1]],

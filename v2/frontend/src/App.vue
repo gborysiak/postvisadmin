@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import History from './components/History.vue'
 import Policies from './components/Policies.vue'
+import Domains from './components/Domains.vue'
+import Admins from './components/Admins.vue'
 import Quarantine from './components/Quarantine.vue'
 import Wblist from './components/Wblist.vue'
 
@@ -13,7 +15,8 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const me = ref<Me | null>(null)
-const view = ref<'quarantine' | 'history' | 'lists' | 'policies'>('quarantine')
+const view = ref<'quarantine' | 'history' | 'lists' | 'policies' | 'domains'>('quarantine')
+const rev = ref(0) // incrémenté quand les domaines changent : recharge la carte Administrateurs
 
 const initial = computed(() => (me.value?.username[0] ?? '?').toUpperCase())
 
@@ -80,6 +83,7 @@ async function logout() {
           <button :class="{ on: view === 'history' }" :aria-current="view === 'history'" @click="view = 'history'">Historique</button>
           <button :class="{ on: view === 'lists' }" :aria-current="view === 'lists'" @click="view = 'lists'">Listes</button>
           <button v-if="me.role === 'global'" :class="{ on: view === 'policies' }" :aria-current="view === 'policies'" @click="view = 'policies'">Politiques</button>
+          <button v-if="me.role === 'global'" :class="{ on: view === 'domains' }" :aria-current="view === 'domains'" @click="view = 'domains'">Domaines</button>
         </nav>
         <span class="who">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
@@ -96,6 +100,10 @@ async function logout() {
       <Quarantine v-if="view === 'quarantine'" />
       <History v-else-if="view === 'history'" />
       <Policies v-else-if="view === 'policies'" />
+      <div v-else-if="view === 'domains'" class="stack">
+        <Domains @changed="rev++" />
+        <Admins :key="rev" :self="me.username" />
+      </div>
       <Wblist v-else :username="me.username" :role="me.role" />
     </main>
   </template>
@@ -126,6 +134,7 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
 .page { max-width: 980px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 
 .brand, .who button { white-space: nowrap; }
+.stack { display: grid; gap: 1.25rem; }
 .nav { display: inline-flex; gap: 0.25rem; margin-right: auto; margin-left: 1rem; }
 .nav button { border: 0; background: transparent; color: var(--muted); padding: 0.4rem 0.8rem; }
 .nav button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -135,8 +144,8 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
   .id, .avatar, .name { display: none; }
   /* 3 onglets : le menu passe sur sa propre ligne sous l'en-tête */
   .bar { flex-wrap: wrap; }
-  .nav { order: 3; width: 100%; margin: 0; }
-  .nav button { flex: 1; }
+  .nav { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .nav button { flex: 1 0 auto; }
   .nav button, .who button { padding: 0.4rem 0.6rem; font-size: 0.9rem; }
   .bar { padding: 0.6rem 1rem; }
   .page { padding: 1rem; }
