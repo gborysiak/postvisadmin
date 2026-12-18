@@ -80,6 +80,7 @@ final class App
             Quarantine::routes($app, $amavis, $json, $pdp);
             History::routes($app, $amavis, $json);
             Policies::routes($app, $amavis, $json);
+            Maintenance::routes($app, $amavis, $json);
         }
 
         return $app;
