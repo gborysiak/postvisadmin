@@ -31,7 +31,7 @@ async function login() {
       body: JSON.stringify({ username: username.value, password: password.value }),
     })
     if (r.ok) me.value = await r.json()
-    else error.value = 'Identifiant ou mot de passe invalide'
+    else error.value = r.status === 429 ? 'Trop de tentatives. Réessayez dans 15 minutes.' : r.status === 403 ? 'Requête refusée (origine)' : 'Identifiant ou mot de passe invalide'
   } catch {
     error.value = 'Serveur injoignable'
   } finally {
