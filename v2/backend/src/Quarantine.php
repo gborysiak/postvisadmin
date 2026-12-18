@@ -146,9 +146,13 @@ final class Quarantine
                     if (!$pdp) {
                         return $json($r, ['error' => 'pdp_not_configured'], 501);
                     }
-                    $st = $pdo->prepare('SELECT secret_id, partition_tag FROM msgs WHERE mail_id = ?');
+                    $st = $pdo->prepare('SELECT secret_id, partition_tag, content FROM msgs WHERE mail_id = ?');
                     $st->execute([$a['id']]);
                     $m = $st->fetch(PDO::FETCH_ASSOC);
+                    // Un virus ne se libère pas soi-même : un utilisateur trompé par un mail d'hameçonnage pourrait le faire.
+                    if ($m && ($_SESSION['role'] ?? '') === 'user' && (string) $m['content'] === 'V') {
+                        return $json($r, ['error' => 'release_forbidden'], 403);
+                    }
                     if (!$m || !self::release($pdp(), (string) $a['id'], (string) $m['secret_id'], (string) $m['partition_tag'])) {
                         return $json($r, ['error' => 'amavis_refused'], 502);
                     }

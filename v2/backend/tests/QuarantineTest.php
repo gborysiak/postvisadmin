@@ -134,6 +134,15 @@ final class QuarantineTest extends TestCase
         $this->assertSame(200, $this->call('POST', '/api/quarantine/m4/delete')[0]);
     }
 
+    public function testUserCannotReleaseVirus(): void
+    {
+        $this->as('user', [], 'v@x.fr');
+        $this->assertSame(403, $this->call('POST', '/api/quarantine/m2/release', fn () => throw new RuntimeException('Amavis ne doit pas être appelé'))[0]);
+        $this->assertSame(' ', $this->rs('m2'));
+        $this->as('domain', ['x.fr']); // un admin de domaine le peut
+        $this->assertNotSame(403, $this->call('POST', '/api/quarantine/m2/release', fn () => null)[0]);
+    }
+
     public function testReleaseNeedsPdp(): void
     {
         $this->as('user');

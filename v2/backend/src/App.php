@@ -85,7 +85,9 @@ final class App
             $ip = (string) ($q->getServerParams()['REMOTE_ADDR'] ?? '');
             $kUser = 'u:' . $ip . '|' . strtolower($user);
             $kIp = 'ip:' . $ip;
-            if ($throttle && ($throttle->tooMany($kUser, 8) || $throttle->tooMany($kIp, 40))) {
+            // La tentative est réservée avant la vérification (atomique) : une rafale parallèle ne peut pas dépasser la limite.
+            $n = $throttle?->hit($kUser, 8) ?? 0;
+            if ($throttle && ($n > 8 || $throttle->hit($kIp, 40) > 40)) {
                 return $json($r, ['error' => 'too_many_attempts'], 429)->withHeader('Retry-After', (string) Throttle::WINDOW);
             }
 
@@ -97,15 +99,14 @@ final class App
 
             // Message unique : ne pas révéler si le compte existe (ni s'il est désactivé ou expiré).
             if (!$ok || !self::usable($row)) {
-                $throttle?->fail($kUser);
-                $throttle?->fail($kIp);
                 $audit->log($q, 'login_fail', '', [], $user);
-                if ($throttle?->tooMany($kUser, 8)) {
+                if ($n === 8) {
                     $audit->log($q, 'login_locked', '', [], $user); // une seule fois : ensuite les tentatives sont refusées avant vérification
                 }
                 return $json($r, ['error' => 'invalid_credentials'], 401);
             }
             $throttle?->clear($kUser);
+            $throttle?->undo($kIp); // une connexion réussie ne compte pas dans le plafond par IP
 
             [$role, $domains] = self::roleOf($pdo, $row, $user);
             if (session_status() === PHP_SESSION_ACTIVE) {

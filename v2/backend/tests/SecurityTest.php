@@ -56,6 +56,19 @@ final class SecurityTest extends TestCase
         $this->assertSame(429, $this->login('a@x.fr', 'secret'));
     }
 
+    public function testThrottleReservesBeforeVerifying(): void
+    {
+        // Une tentative est comptée dès sa réservation : même sans « échec » enregistré, la 9e est refusée (rafale parallèle).
+        $t = new Throttle($this->dir);
+        $seen = [];
+        for ($i = 0; $i < 12; $i++) {
+            $seen[] = $t->hit('k', 8);
+        }
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9], $seen);
+        $t->undo('k');
+        $this->assertSame(8, $t->hit('k', 8)); // une réussite rend sa tentative
+    }
+
     public function testLockoutIsPerAccountAndIp(): void
     {
         for ($i = 0; $i < 8; $i++) {
