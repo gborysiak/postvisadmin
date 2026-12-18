@@ -80,7 +80,11 @@ final class History
             });
 
             $g->get('/stats', function (Req $q, Res $r) use ($amavis, $json) {
-                [$where, $args] = self::filter($q->getQueryParams(), false);
+                $p = $q->getQueryParams();
+                [$where, $args] = self::filter($p, false);
+                // Classements : taille (10/25/50/100) et tri par volume (défaut) ou par nombre de spams.
+                $top = in_array((int) ($p['top'] ?? 10), [10, 25, 50, 100], true) ? (int) ($p['top'] ?? 10) : 10;
+                $order = ($p['sort'] ?? '') === 'spam' ? 'spam DESC, cnt DESC' : 'cnt DESC, spam DESC';
                 $pdo = $amavis();
                 $spam = "CASE WHEN m.content IN ('S', 's', 'Y') THEN m.mail_id END";
 
@@ -98,7 +102,7 @@ final class History
                 }
 
                 $st = $pdo->prepare("SELECT s.domain AS d, COUNT(DISTINCT m.mail_id) AS cnt, COUNT(DISTINCT $spam) AS spam, AVG(m.spam_level) AS score "
-                    . self::FROM . " WHERE $where GROUP BY s.domain ORDER BY cnt DESC LIMIT 10");
+                    . self::FROM . " WHERE $where GROUP BY s.domain ORDER BY $order LIMIT $top");
                 $st->execute($args);
                 $senders = array_map(fn (array $row) => [
                     // Amavis stocke maddr.domain à l'envers (com.exemple) : on le remet dans le bon sens.
@@ -109,7 +113,7 @@ final class History
                 ], $st->fetchAll(PDO::FETCH_ASSOC));
 
                 $st = $pdo->prepare("SELECT m.client_addr AS ip, COUNT(DISTINCT m.mail_id) AS cnt, COUNT(DISTINCT $spam) AS spam "
-                    . self::FROM . " WHERE $where AND m.client_addr <> '' GROUP BY m.client_addr ORDER BY spam DESC, cnt DESC LIMIT 10");
+                    . self::FROM . " WHERE $where AND m.client_addr <> '' GROUP BY m.client_addr ORDER BY $order LIMIT $top");
                 $st->execute($args);
                 $ips = array_map(fn (array $row) => ['ip' => (string) $row['ip'], 'count' => (int) $row['cnt'], 'spam' => (int) $row['spam']],
                     $st->fetchAll(PDO::FETCH_ASSOC));

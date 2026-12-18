@@ -22,6 +22,8 @@ const offset = ref(0)
 const items = ref<Item[]>([])
 const total = ref(0)
 const stats = ref<Stats | null>(null)
+const sort = ref<'volume' | 'spam'>('volume')
+const top = ref(10)
 const loading = ref(false)
 const error = ref('')
 
@@ -65,7 +67,7 @@ async function loadList() {
 
 async function loadStats() {
   try {
-    stats.value = await api(`/api/history/stats?days=${days.value}`)
+    stats.value = await api(`/api/history/stats?days=${days.value}&sort=${sort.value}&top=${top.value}`)
   } catch (e) {
     error.value = (e as Error).message
   }
@@ -157,6 +159,11 @@ onMounted(() => { loadStats(); loadList() })
       </div>
     </div>
 
+    <div v-if="stats" class="rank">
+      <span class="muted">Classements</span>
+      <select v-model="sort" aria-label="Tri" @change="loadStats"><option value="volume">Tri : volume</option><option value="spam">Tri : spams</option></select>
+      <select v-model.number="top" aria-label="Nombre de lignes" @change="loadStats"><option :value="10">10 lignes</option><option :value="25">25 lignes</option><option :value="50">50 lignes</option><option :value="100">100 lignes</option></select>
+    </div>
     <div v-if="stats" class="tops">
       <div class="card panel">
         <h2>Top expéditeurs</h2>
@@ -235,6 +242,8 @@ tbody tr:hover { background: var(--surface-2); }
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
 .pager .muted { margin-right: auto; font-size: 0.85rem; }
 
+.rank { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: -0.4rem; }
+.rank .muted { margin-right: auto; font-weight: 600; }
 .tops { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
 .mini th, .mini td { padding: 0.45rem 0.5rem; }
 .mini th { background: transparent; }

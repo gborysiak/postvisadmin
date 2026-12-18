@@ -113,6 +113,27 @@ final class HistoryTest extends TestCase
         $this->assertSame(['ip' => '6.6.6.6', 'count' => 2, 'spam' => 2], $s['top_ips'][0]);
     }
 
+    public function testTopsSortAndSize(): void
+    {
+        $this->as('global');
+        // good.net / 1.1.1.1 : beaucoup de mails propres ; evil.com / 6.6.6.6 : moins de mails mais du spam
+        $now = time();
+        for ($i = 8; $i <= 11; $i++) {
+            $this->amavis->exec("INSERT INTO msgs VALUES ('h$i', " . ($now - 60) . ", 100, 'C', 0.0, 'ok', '1.1.1.1', '', 5)");
+            $this->amavis->exec("INSERT INTO msgrcpt VALUES ('h$i', 2, 'P')");
+        }
+        $order = fn (string $q) => [array_column($this->get("/api/history/stats$q")[1]['top_senders'], 'domain'), array_column($this->get("/api/history/stats$q")[1]['top_ips'], 'ip')];
+
+        [$d, $ip] = $order('');                  // volume par défaut
+        $this->assertSame(['good.net', '1.1.1.1'], [$d[0], $ip[0]]);
+        [$d, $ip] = $order('?sort=spam');
+        $this->assertSame(['evil.com', '6.6.6.6'], [$d[0], $ip[0]]);
+        [$d] = $order('?sort=n_importe_quoi');   // valeur inconnue -> volume
+        $this->assertSame('good.net', $d[0]);
+
+        $this->assertSame(200, $this->get('/api/history/stats?top=9999')[0]); // taille invalide -> 10, pas d'erreur
+    }
+
     public function testStatsFollowScope(): void
     {
         $this->as('user');
