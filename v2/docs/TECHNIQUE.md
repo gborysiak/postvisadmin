@@ -16,7 +16,7 @@ Navigateur ──HTTPS──> serveur web (nginx/Apache)
 
 | Couche | Technologies |
 | --- | --- |
-| Backend | PHP 8.3, Slim 4 (slim/psr7), vlucas/phpdotenv, zbateson/mail-mime-parser, PDO (MariaDB/MySQL) |
+| Backend | PHP 8.1 minimum en production (développé et testé sous 8.3), Slim 4 (slim/psr7), vlucas/phpdotenv, zbateson/mail-mime-parser, PDO (MariaDB/MySQL) |
 | Frontend | Vue 3 (`<script setup>`), TypeScript, Vite 8, CSS maison, `<dialog>` natif, aucune bibliothèque d'UI |
 | Tests | PHPUnit 12, bases SQLite en mémoire (sous-ensemble des vrais schémas) |
 
@@ -162,7 +162,7 @@ Le fichier `.env` est ignoré par git.
 
 ## 9. Développement
 
-Prérequis : PHP 8.3 avec `pdo_mysql`, `pdo_sqlite`, `mbstring`, Composer, Node récent (Vite 8).
+Prérequis : PHP 8.3 avec `pdo_mysql`, `pdo_sqlite`, `mbstring`, Composer, Node récent (Vite 8). PHP 8.3 n'est requis que pour lancer les tests (PHPUnit 12) : le code de production n'utilise rien de postérieur à PHP 8.1 (`composer.json` : `^8.1`).
 
 ```
 # backend
@@ -196,6 +196,7 @@ Procédure complète, pas à pas, avec vérifications et retour arrière : [DEPL
 
 ## 11. Limites connues
 
+- Le code n'a été exécuté (tests et essais) que sous PHP 8.3. La compatibilité 8.1 repose sur l'analyse (dépendances de production toutes compatibles, aucune syntaxe ou fonction postérieure à 8.1) : à confirmer sur le serveur (`find backend/src backend/public -name '*.php' -exec php -l {} \;` puis les vérifications de `DEPLOIEMENT.md`).
 - Libération AM.PDP non testée contre un Amavis réel (testée avec un faux serveur).
 - Le rôle de domaine n'a été testé qu'en tests unitaires, pas sur des données réelles.
 - Le limiteur est basé sur des fichiers : un seul serveur web (passer à Redis/APCu sinon).

@@ -2,13 +2,13 @@
 
 Guide pas à pas pour installer la v2 sur le serveur de messagerie (iRedMail : nginx, php-fpm, MariaDB, Amavis). L'ancienne application n'est **ni modifiée ni arrêtée** : la v2 s'installe à côté, sur un autre nom d'hôte, et partage les mêmes bases. On peut revenir en arrière à tout moment (§8).
 
-Les noms ci-dessous sont des exemples : `admin.exemple.fr`, `/var/www/postvisadmin`, `/var/lib/postvis/throttle`, php-fpm 8.3 sur Debian/Ubuntu. Les fichiers prêts à adapter sont dans `v2/deploy/` et `v2/sql/`.
+Les noms ci-dessous sont des exemples : `admin.exemple.fr`, `/var/www/postvisadmin`, `/var/lib/postvis/throttle`, php-fpm 8.1 (Ubuntu 22.04). Les fichiers prêts à adapter sont dans `v2/deploy/` et `v2/sql/`.
 
 ## 0. Prérequis
 
 | Élément | Détail |
 | --- | --- |
-| PHP | 8.3 avec php-fpm et les extensions `pdo_mysql`, `mbstring` (`apt install php8.3-fpm php8.3-mysql php8.3-mbstring`) |
+| PHP | 8.1 ou plus, avec php-fpm et les extensions `pdo_mysql`, `mbstring` (`apt install php8.1-fpm php8.1-mysql php8.1-mbstring`, déjà présents sur un serveur iRedMail) |
 | nginx | celui d'iRedMail (le vhost fourni est compatible 1.24 et plus) |
 | DNS et certificat | un nom d'hôte dédié (ex. `admin.exemple.fr`) et un certificat TLS (Let's Encrypt) |
 | Accès | root MariaDB (socket) pour créer le compte et la table ; root ou sudo pour les fichiers |
@@ -68,7 +68,7 @@ Droits : le code (`backend`, `frontend`, `tools`) appartient à `root` et n'est 
 
 ```
 cp /var/www/postvisadmin/deploy/nginx-postvis.conf /etc/nginx/conf.d/postvis.conf
-# adapter : server_name, chemins des certificats, socket php-fpm (/run/php/php8.3-fpm.sock)
+# adapter : server_name, chemins des certificats, socket php-fpm (/run/php/php8.1-fpm.sock : vérifier avec `ls /run/php/`)
 nginx -t && systemctl reload nginx
 ```
 
@@ -104,11 +104,11 @@ La libération passe par le protocole **AM.PDP** d'Amavis. Il faut qu'Amavis éc
 | Ajouter puis retirer une entrée dans Listes | audit : `wblist_add` puis `wblist_delete` |
 | Libérer un spam de test (si §6) | le message arrive dans la boîte du destinataire, une seconde tentative répond « déjà traité » |
 
-Surveiller les journaux les premiers jours : `journalctl -u php8.3-fpm`, `/var/log/nginx/error.log`. Une ligne `postvis audit:` signale un échec d'écriture du journal d'audit (table absente ou droit manquant).
+Surveiller les journaux les premiers jours : `journalctl -u php8.1-fpm`, `/var/log/nginx/error.log`. Une ligne `postvis audit:` signale un échec d'écriture du journal d'audit (table absente ou droit manquant).
 
 ## 8. Mise à jour et retour arrière
 
-**Mise à jour** : refaire §1, dépaqueter dans un nouveau dossier (`/var/www/postvisadmin-<version>`), recopier `backend/.env`, puis basculer le lien : `ln -sfn /var/www/postvisadmin-<version> /var/www/postvisadmin` (les chemins du vhost pointent sur `/var/www/postvisadmin`) et `systemctl reload php8.3-fpm` (vide l'opcache). Garder l'ancienne version un temps.
+**Mise à jour** : refaire §1, dépaqueter dans un nouveau dossier (`/var/www/postvisadmin-<version>`), recopier `backend/.env`, puis basculer le lien : `ln -sfn /var/www/postvisadmin-<version> /var/www/postvisadmin` (les chemins du vhost pointent sur `/var/www/postvisadmin`) et `systemctl reload php8.1-fpm` (vide l'opcache). Garder l'ancienne version un temps.
 
 **Retour arrière de la version** : remettre le lien vers le dossier précédent, recharger php-fpm.
 

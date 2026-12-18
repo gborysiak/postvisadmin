@@ -1,7 +1,7 @@
 {
     "name": "postvisadmin/backend",
     "require": {
-        "php": "^8.3",
+        "php": "^8.1",
         "slim/psr7": "^1.8",
         "slim/slim": "^4",
         "vlucas/phpdotenv": "^5.8",

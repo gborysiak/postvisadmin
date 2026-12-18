@@ -3,7 +3,7 @@
 # Contenu : backend sans dépendances de dev (vendor optimisé), frontend compilé (dist), sql/, tools/, deploy/.
 # Jamais inclus : .env, tests, node_modules, dumps (vmail.sql, amavisd.sql), anon-out/.
 #
-# Prérequis sur la machine de build : php 8.3 + composer, node + npm.
+# Prérequis sur la machine de build : php (>= 8.1) + composer, node + npm.
 # SKIP_FRONTEND=1 réutilise frontend/dist déjà construit (machine sans node).
 set -eu
 
