@@ -7,3 +7,6 @@
 
 # Sorties de v2/tools/anonymize.sh
 anon-out/
+
+# Paquets de v2/tools/build-release.sh
+release/

@@ -33,10 +33,11 @@ v2/
 │   ├── tests/               un fichier par module + SecurityTest + AuditTest
 │   └── .env.example         variables de configuration
 ├── frontend/src/            App.vue (connexion, navigation) et components/*.vue (un par écran)
-├── sql/audit.sql            création de la table postvis_audit
-├── tools/                   anonymize.sh/.sql (anonymisation), purge-throttle.sh (cron)
+├── sql/                     audit.sql (table postvis_audit), grants.sql (compte MySQL minimal)
+├── tools/                   anonymize.sh/.sql (anonymisation), purge-throttle.sh (cron), build-release.sh (paquet)
+├── deploy/                  nginx-postvis.conf, postvis-throttle.cron
+├── docs/                    TECHNIQUE.md (ce document), DEPLOIEMENT.md
 ├── vmail.sql, amavisd.sql   schémas de référence des deux bases
-└── docs/TECHNIQUE.md        ce document
 ```
 
 ## 3. Authentification, rôles et portée
@@ -148,7 +149,7 @@ Les orphelins (`msgrcpt`, `quarantine`, `maddr`) sont toujours nettoyés avec le
 
 Le fichier `.env` est ignoré par git.
 
-**Droits MySQL du compte applicatif** (déduits du code, à valider chez vous) :
+**Droits MySQL du compte applicatif** (script prêt à l'emploi : `sql/grants.sql`, validé sur une copie anonymisée avec tous les écrans) :
 
 | Base | Tables | Droits |
 | --- | --- | --- |
@@ -185,13 +186,13 @@ npm run dev                     # http://localhost:5173
 
 ## 10. Déploiement
 
-1. Créer la table d'audit : `mysql -u root amavisd < v2/sql/audit.sql`.
-2. Backend : `composer install --no-dev --optimize-autoloader`, `.env` avec `APP_ENV=prod`, `THROTTLE_DIR` inscriptible par l'utilisateur PHP.
-3. Frontend : `npm ci && npm run build`, publier `frontend/dist`.
-4. Serveur web : servir `dist` à la racine ; envoyer `/api/*` à `backend/public/index.php` (php-fpm) ; **forcer HTTPS** avec HSTS ; ajouter une CSP pour les pages (`default-src 'self'`), la CSP posée par PHP ne couvre que l'API ; un `limit_req` sur `/api/login` complète le limiteur applicatif.
-5. Installer le cron de `tools/purge-throttle.sh` (§7).
-6. `REMOTE_ADDR` doit être l'IP réelle du client (php-fpm direct derrière nginx convient). Derrière un proxy HTTP intermédiaire, tous les clients auraient la même IP et le plafond de 40 par IP les bloquerait ensemble.
-7. Libération de quarantaine : renseigner `AMAVIS_PDP` ; ce chemin n'a pas encore été validé sur une vraie instance Amavis.
+Procédure complète, pas à pas, avec vérifications et retour arrière : [DEPLOIEMENT.md](DEPLOIEMENT.md). En résumé :
+
+- `tools/build-release.sh` construit le paquet (backend sans dépendances de dev, front compilé) ;
+- `sql/audit.sql` crée la table d'audit, `sql/grants.sql` crée le compte MySQL aux droits minimaux ;
+- `deploy/nginx-postvis.conf` (HTTPS, HSTS, CSP, limitation de `/api/login`, php-fpm) et `deploy/postvis-throttle.cron` sont les fichiers serveur à adapter ;
+- `REMOTE_ADDR` doit être l'IP réelle du client (php-fpm direct derrière nginx convient), sinon le plafond par IP bloquerait tous les clients ensemble ;
+- la libération de quarantaine (`AMAVIS_PDP`) n'a pas encore été validée sur une vraie instance Amavis.
 
 ## 11. Limites connues
 

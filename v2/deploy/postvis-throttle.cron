@@ -1,0 +1,3 @@
+# /etc/cron.d/postvis-throttle : purge du dossier du limiteur de connexions (voir tools/purge-throttle.sh).
+# Le chemin du dossier doit être le THROTTLE_DIR du .env ; l'utilisateur doit être celui de php-fpm (www-data sous Debian/Ubuntu).
+*/15 * * * * www-data /var/www/postvisadmin/tools/purge-throttle.sh /var/lib/postvis/throttle
