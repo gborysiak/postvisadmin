@@ -58,7 +58,7 @@ async function add() {
 }
 
 async function remove(r: Row) {
-  if (!confirm(`Supprimer ${r.sender} pour ${r.recipient} ?`)) return
+  if (!confirm(`Supprimer ${r.sender.trim() || '(expéditeur vide)'} pour ${r.recipient} ?`)) return
   error.value = ''
   try {
     await api(`/api/wblist/${r.rid}/${r.sid}`, { method: 'DELETE' })
@@ -117,7 +117,7 @@ onMounted(load)
         <tbody>
           <tr v-for="r in shown" :key="`${r.rid}-${r.sid}`">
             <td>{{ r.recipient }}</td>
-            <td><span class="chip" :class="isBlack ? 'bad' : 'good'">{{ r.sender }}</span></td>
+            <td><span class="chip" :class="isBlack ? 'bad' : 'good'">{{ r.sender.trim() || '(expéditeur vide)' }}</span></td>
             <td class="act"><button class="btn-danger" @click="remove(r)">Supprimer</button></td>
           </tr>
           <tr v-if="!shown.length">
