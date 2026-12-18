@@ -24,9 +24,9 @@ final class Maintenance
     // hex() : 'S' (quarantaine) et 's' (livré) ne se distinguent pas avec une collation insensible à la casse.
     private const QUARANTINED = "hex(content) IN ('53', '56')"; // S, V
 
-    public static function routes(SlimApp $app, callable $amavis, callable $json): void
+    public static function routes(SlimApp $app, callable $amavis, callable $json, Audit $audit): void
     {
-        $app->group('/api/maintenance', function (RouteCollectorProxy $g) use ($amavis, $json) {
+        $app->group('/api/maintenance', function (RouteCollectorProxy $g) use ($amavis, $json, $audit) {
             // Aperçu : ne modifie rien.
             $g->get('', function (Req $q, Res $r) use ($amavis, $json) {
                 $days = self::days($q->getQueryParams()['days'] ?? null);
@@ -44,7 +44,7 @@ final class Maintenance
             });
 
             // tasks : logs (messages inachevés) et/ou quarantine (quarantaine plus vieille que `days` jours)
-            $g->post('', function (Req $q, Res $r) use ($amavis, $json) {
+            $g->post('', function (Req $q, Res $r) use ($amavis, $json, $audit) {
                 $b = (array) $q->getParsedBody();
                 $tasks = $b['tasks'] ?? null;
                 if (!is_array($tasks) || !$tasks || array_diff($tasks, ['logs', 'quarantine'])) {
@@ -74,6 +74,7 @@ final class Maintenance
                     $pdo->rollBack();
                     throw $e;
                 }
+                $audit->log($q, 'maintenance', implode('+', $tasks), ['days' => $days, 'deleted' => $done]);
                 return $json($r, ['deleted' => $done]);
             });
         })->add(Scope::globalOnly($json));

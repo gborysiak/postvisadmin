@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import Audit from './components/Audit.vue'
 import History from './components/History.vue'
 import Policies from './components/Policies.vue'
 import Domains from './components/Domains.vue'
@@ -39,6 +40,23 @@ async function login() {
     busy.value = false
   }
 }
+
+// Le serveur relit le compte à chaque requête : on se recale sur son rôle (au chargement, au retour sur l'onglet, chaque minute).
+async function refresh() {
+  try {
+    const r = await fetch('/api/me')
+    if (r.ok) {
+      me.value = await r.json()
+      if (me.value!.role !== 'global' && (view.value === 'policies' || view.value === 'domains')) view.value = 'quarantine'
+    } else if (r.status === 401 && me.value) {
+      me.value = null
+      error.value = 'Session expirée ou droits retirés, reconnectez-vous.'
+    }
+  } catch { /* serveur injoignable : on garde l'état affiché */ }
+}
+let timer: ReturnType<typeof setInterval>
+onMounted(() => { refresh(); timer = setInterval(refresh, 60_000); window.addEventListener('focus', refresh) })
+onUnmounted(() => { clearInterval(timer); window.removeEventListener('focus', refresh) })
 
 async function logout() {
   await fetch('/api/logout', { method: 'POST' })
@@ -105,6 +123,7 @@ async function logout() {
         <Domains @changed="rev++" />
         <Admins :key="rev" :self="me.username" />
         <Maintenance />
+        <Audit />
       </div>
       <Wblist v-else :username="me.username" :role="me.role" />
     </main>

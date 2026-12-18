@@ -25,13 +25,13 @@ final class Quarantine
     private const MAX_TEXT = 20000;            // aperçu texte renvoyé
 
     /** @param ?callable():mixed $pdp ouvre la socket AM.PDP d'Amavis ; null = libération désactivée */
-    public static function routes(SlimApp $app, callable $amavis, callable $json, ?callable $pdp): void
+    public static function routes(SlimApp $app, callable $amavis, callable $json, ?callable $pdp, Audit $audit): void
     {
         $auth = function (Req $q, Handler $h) use ($json): Res {
             return Scope::authenticated() ? $h->handle($q) : $json(new Response(), ['error' => 'unauthenticated'], 401);
         };
 
-        $app->group('/api/quarantine', function (RouteCollectorProxy $g) use ($amavis, $json, $pdp) {
+        $app->group('/api/quarantine', function (RouteCollectorProxy $g) use ($amavis, $json, $pdp, $audit) {
             $g->get('', function (Req $q, Res $r) use ($amavis, $json) {
                 $p = $q->getQueryParams();
                 $limit = max(1, min(200, (int) ($p['limit'] ?? 20)));
@@ -124,7 +124,7 @@ final class Quarantine
                 ]);
             });
 
-            $g->post('/{id:[A-Za-z0-9_-]+}/{action:release|delete}', function (Req $q, Res $r, array $a) use ($amavis, $json, $pdp) {
+            $g->post('/{id:[A-Za-z0-9_-]+}/{action:release|delete}', function (Req $q, Res $r, array $a) use ($amavis, $json, $pdp, $audit) {
                 $pdo = $amavis();
                 $all = self::recipients($pdo, $a['id']);
                 $mine = array_filter($all, [Scope::class, 'allows']);
@@ -134,6 +134,12 @@ final class Quarantine
                 // Libérer/supprimer agit sur le message entier : refusé s'il vise aussi des destinataires hors portée.
                 if (count($mine) !== count($all)) {
                     return $json($r, ['error' => 'forbidden'], 403);
+                }
+                // Une seule décision par message : déjà libéré ou supprimé (par n'importe qui) = 409, rien n'est renvoyé à Amavis.
+                $done = $pdo->prepare("SELECT COUNT(*) FROM msgrcpt WHERE mail_id = ? AND rs IN ('R', 'D')");
+                $done->execute([$a['id']]);
+                if ((int) $done->fetchColumn() > 0) {
+                    return $json($r, ['error' => 'already_processed'], 409);
                 }
 
                 if ($a['action'] === 'release') {
@@ -148,8 +154,9 @@ final class Quarantine
                     }
                 }
 
-                $up = $pdo->prepare('UPDATE msgrcpt SET rs = ? WHERE mail_id = ?');
+                $up = $pdo->prepare("UPDATE msgrcpt SET rs = ? WHERE mail_id = ? AND rs NOT IN ('R', 'D')");
                 $up->execute([$a['action'] === 'release' ? 'R' : 'D', $a['id']]);
+                $audit->log($q, 'quarantine_' . $a['action'], (string) $a['id'], ['recipients' => array_values($all)]);
                 return $json($r, ['status' => $a['action'] === 'release' ? 'released' : 'deleted']);
             });
         })->add($auth);

@@ -36,4 +36,4 @@ $pdp = empty($_ENV['AMAVIS_PDP']) ? null : function () {
 // Dossier du limiteur de connexions (THROTTLE_DIR, à placer hors de la racine web ; défaut : dossier temporaire).
 $throttle = new App\Throttle(($_ENV['THROTTLE_DIR'] ?? '') ?: sys_get_temp_dir() . '/postvis-throttle');
 
-App\App::create(fn () => $connect($_ENV['AUTH_DB']), fn () => $connect($_ENV['POSTFIX_DB']), $pdp, $throttle, ($_ENV['APP_ORIGIN'] ?? '') ?: null)->run();
+App\App::create(fn () => $connect($_ENV['AUTH_DB']), fn () => $connect($_ENV['POSTFIX_DB']), $pdp, $throttle, ($_ENV['APP_ORIGIN'] ?? '') ?: null, true)->run();

@@ -20,9 +20,9 @@ use Slim\Routing\RouteCollectorProxy;
  */
 final class Domains
 {
-    public static function routes(SlimApp $app, callable $db, callable $json): void
+    public static function routes(SlimApp $app, callable $db, callable $json, Audit $audit): void
     {
-        $app->group('/api/domains', function (RouteCollectorProxy $g) use ($db, $json) {
+        $app->group('/api/domains', function (RouteCollectorProxy $g) use ($db, $json, $audit) {
             $g->get('', function (Req $q, Res $r) use ($db, $json) {
                 $rows = $db()->query('SELECT d.domain, d.description, d.aliases, d.mailboxes, d.maxquota, d.active,
                         (SELECT COUNT(*) FROM mailbox m WHERE m.domain = d.domain) AS nb_mailboxes,
@@ -42,7 +42,7 @@ final class Domains
                 ], $rows));
             });
 
-            $g->post('', function (Req $q, Res $r) use ($db, $json) {
+            $g->post('', function (Req $q, Res $r) use ($db, $json, $audit) {
                 $b = (array) $q->getParsedBody();
                 $name = strtolower(trim((string) ($b['domain'] ?? '')));
                 $v = self::validate($b);
@@ -57,11 +57,12 @@ final class Domains
                 } catch (PDOException $e) {
                     return self::dup($e) ? $json($r, ['error' => 'duplicate'], 409) : throw $e;
                 }
+                $audit->log($q, 'domain_create', $name);
                 return $json($r, ['domain' => $name], 201);
             });
 
             // Mise à jour partielle : seuls les champs envoyés changent.
-            $g->put('/{domain:[A-Za-z0-9.-]+}', function (Req $q, Res $r, array $a) use ($db, $json) {
+            $g->put('/{domain:[A-Za-z0-9.-]+}', function (Req $q, Res $r, array $a) use ($db, $json, $audit) {
                 $v = self::validate((array) $q->getParsedBody());
                 if (is_string($v) || !$v) {
                     return $json($r, ['error' => is_string($v) ? $v : 'invalid'], 422);
@@ -71,10 +72,15 @@ final class Domains
                 $pdo->prepare('UPDATE domain SET ' . implode(', ', array_map(fn ($k) => "$k = ?", array_keys($v))) . ' WHERE domain = ?')
                     ->execute([...array_values($v), strtolower($a['domain'])]);
                 // rowCount() est fiable ici car « modified » change toujours ; on revérifie quand même l'existence.
-                return self::exists($pdo, $a['domain']) ? $json($r, ['ok' => true]) : $json($r, ['error' => 'not_found'], 404);
+                if (!self::exists($pdo, $a['domain'])) {
+                    return $json($r, ['error' => 'not_found'], 404);
+                }
+                unset($v['modified']);
+                $audit->log($q, 'domain_update', strtolower($a['domain']), $v);
+                return $json($r, ['ok' => true]);
             });
 
-            $g->delete('/{domain:[A-Za-z0-9.-]+}', function (Req $q, Res $r, array $a) use ($db, $json) {
+            $g->delete('/{domain:[A-Za-z0-9.-]+}', function (Req $q, Res $r, array $a) use ($db, $json, $audit) {
                 $pdo = $db();
                 $d = strtolower($a['domain']);
                 if (!self::exists($pdo, $d)) {
@@ -90,6 +96,7 @@ final class Domains
                 // Domaine d'abord : un reste dans domain_admins est inoffensif, l'inverse ne l'est pas.
                 $pdo->prepare('DELETE FROM domain WHERE domain = ?')->execute([$d]);
                 $pdo->prepare('DELETE FROM domain_admins WHERE domain = ?')->execute([$d]);
+                $audit->log($q, 'domain_delete', $d);
                 return $json($r, ['ok' => true]);
             });
         })->add(Scope::globalOnly($json));

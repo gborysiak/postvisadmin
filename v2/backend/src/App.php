@@ -16,11 +16,35 @@ final class App
     private const DUMMY_HASH = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
 
     /** @param callable():PDO $db connexion paresseuse (base d'authentification) */
-    public static function create(callable $db, ?callable $amavis = null, ?callable $pdp = null, ?Throttle $throttle = null, ?string $origin = null): SlimApp
+    public static function create(callable $db, ?callable $amavis = null, ?callable $pdp = null, ?Throttle $throttle = null, ?string $origin = null, bool $liveRoles = false): SlimApp
     {
         $app = AppFactory::create();
         $app->addBodyParsingMiddleware();
+
+        // Rôles dynamiques : le compte est relu à chaque requête (2 petites requêtes indexées). Un changement de droits,
+        // une désactivation ou une expiration s'appliquent tout de suite, sans attendre la prochaine connexion.
+        // Ajouté avant le middleware d'erreurs : une panne de base devient une réponse 500 JSON, pas une erreur brute.
+        if ($liveRoles) {
+            $app->add(function (Req $q, Handler $h) use ($db): Res {
+                if (!empty($_SESSION['username'])) {
+                    $pdo = $db();
+                    $user = (string) $_SESSION['username'];
+                    $row = self::account($pdo, $user);
+                    if ($row && self::usable($row)) {
+                        [$_SESSION['role'], $_SESSION['domains']] = self::roleOf($pdo, $row, $user);
+                    } else {
+                        $_SESSION = [];
+                        if (session_status() === PHP_SESSION_ACTIVE) {
+                            session_destroy();
+                        }
+                    }
+                }
+                return $h->handle($q);
+            });
+        }
+
         $app->addErrorMiddleware(false, true, true);
+        $audit = new Audit($amavis);
 
         // Le plus externe (ajouté en dernier) : s'applique aussi aux erreurs.
         // Nom d'hôte seul (sans schéma ni port) : Slim normalise Host sans port, et un reverse proxy TLS change schéma/port.
@@ -52,7 +76,7 @@ final class App
         $app->get('/api/health', fn (Req $q, Res $r) => $json($r, ['status' => 'ok']));
 
         // Même table et même hash (password_verify) que l'ancienne appli : aucun reset de mot de passe.
-        $app->post('/api/login', function (Req $q, Res $r) use ($db, $json, $throttle) {
+        $app->post('/api/login', function (Req $q, Res $r) use ($db, $json, $throttle, $audit) {
             $b = (array) $q->getParsedBody();
             $user = (string) ($b['username'] ?? '');
             $pass = (string) ($b['password'] ?? '');
@@ -66,32 +90,24 @@ final class App
             }
 
             $pdo = $db();
-            $st = $pdo->prepare('SELECT password, isadmin, isglobaladmin, domain, active, expired FROM mailbox WHERE username = ?');
-            $st->execute([$user]);
-            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $row = self::account($pdo, $user);
 
             // Même coût (un password_verify) que le compte existe ou non : pas de différence de temps exploitable.
             $ok = password_verify($pass, $row['password'] ?? self::DUMMY_HASH) && $row;
 
             // Message unique : ne pas révéler si le compte existe (ni s'il est désactivé ou expiré).
-            if (!$ok || (int) $row['active'] !== 1 || strtotime((string) $row['expired']) <= time()) {
+            if (!$ok || !self::usable($row)) {
                 $throttle?->fail($kUser);
                 $throttle?->fail($kIp);
+                $audit->log($q, 'login_fail', '', [], $user);
+                if ($throttle?->tooMany($kUser, 8)) {
+                    $audit->log($q, 'login_locked', '', [], $user); // une seule fois : ensuite les tentatives sont refusées avant vérification
+                }
                 return $json($r, ['error' => 'invalid_credentials'], 401);
             }
             $throttle?->clear($kUser);
 
-            // Rôles iRedMail : isglobaladmin > isadmin (admin de domaines listés dans domain_admins) > utilisateur.
-            $role = 'user';
-            $domains = [$row['domain']];
-            if ((int) $row['isglobaladmin'] === 1) {
-                $role = 'global';
-            } elseif ((int) $row['isadmin'] === 1) {
-                $role = 'domain';
-                $da = $pdo->prepare('SELECT domain FROM domain_admins WHERE username = ? AND active = 1');
-                $da->execute([$user]);
-                $domains = $da->fetchAll(PDO::FETCH_COLUMN);
-            }
+            [$role, $domains] = self::roleOf($pdo, $row, $user);
             if (session_status() === PHP_SESSION_ACTIVE) {
                 session_regenerate_id(true);
                 $_SESSION['username'] = $user; // jamais le hash en session
@@ -100,6 +116,7 @@ final class App
                 $_SESSION['role'] = $role;
                 $_SESSION['domains'] = $domains;
             }
+            $audit->log($q, 'login_ok', '', [], $user);
             return $json($r, ['username' => $user, 'role' => $role, 'domains' => $domains]);
         });
 
@@ -111,17 +128,56 @@ final class App
             return $json($r, ['status' => 'ok']);
         });
 
-        Domains::routes($app, $db, $json);
-        Admins::routes($app, $db, $json);
+        // Profil courant (rôle relu à chaque requête quand $liveRoles) : l'interface s'y recale sans reconnexion.
+        $app->get('/api/me', function (Req $q, Res $r) use ($json) {
+            return Scope::authenticated()
+                ? $json($r, ['username' => $_SESSION['username'], 'role' => $_SESSION['role'], 'domains' => $_SESSION['domains']])
+                : $json($r, ['error' => 'unauthenticated'], 401);
+        });
+
+        Domains::routes($app, $db, $json, $audit);
+        Admins::routes($app, $db, $json, $audit);
 
         if ($amavis) {
-            Wblist::routes($app, $amavis, $json);
-            Quarantine::routes($app, $amavis, $json, $pdp);
+            Wblist::routes($app, $amavis, $json, $audit);
+            Quarantine::routes($app, $amavis, $json, $pdp, $audit);
             History::routes($app, $amavis, $json);
-            Policies::routes($app, $amavis, $json);
-            Maintenance::routes($app, $amavis, $json);
+            Policies::routes($app, $amavis, $json, $audit);
+            Maintenance::routes($app, $amavis, $json, $audit);
+            Audit::routes($app, $amavis, $json);
         }
 
         return $app;
+    }
+
+    /** Ligne mailbox du compte (ou false). */
+    private static function account(PDO $pdo, string $user): array|false
+    {
+        $st = $pdo->prepare('SELECT password, isadmin, isglobaladmin, domain, active, expired FROM mailbox WHERE username = ?');
+        $st->execute([$user]);
+        return $st->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /** Compte actif et non expiré. */
+    private static function usable(array $row): bool
+    {
+        return (int) $row['active'] === 1 && strtotime((string) $row['expired']) > time();
+    }
+
+    /**
+     * Rôles iRedMail : isglobaladmin > isadmin (admin des domaines de domain_admins) > utilisateur.
+     * @return array{0:string,1:array} [rôle, domaines]
+     */
+    private static function roleOf(PDO $pdo, array $row, string $user): array
+    {
+        if ((int) $row['isglobaladmin'] === 1) {
+            return ['global', [$row['domain']]];
+        }
+        if ((int) $row['isadmin'] === 1) {
+            $da = $pdo->prepare('SELECT domain FROM domain_admins WHERE username = ? AND active = 1');
+            $da->execute([$user]);
+            return ['domain', $da->fetchAll(PDO::FETCH_COLUMN)];
+        }
+        return ['user', [$row['domain']]];
     }
 }

@@ -27,12 +27,12 @@ final class Policies
     private const LEVELS = ['spam_tag_level', 'spam_tag2_level', 'spam_kill_level', 'spam_dsn_cutoff_level', 'spam_quarantine_cutoff_level'];
     private const FIELDS = ['policy_name', 'spam_subject_tag2', 'message_size_limit', ...self::FLAGS, ...self::LEVELS];
 
-    public static function routes(SlimApp $app, callable $amavis, callable $json): void
+    public static function routes(SlimApp $app, callable $amavis, callable $json, Audit $audit): void
     {
         $auth = Scope::globalOnly($json);
         $cols = implode(', ', self::FIELDS);
 
-        $app->group('/api/policies', function (RouteCollectorProxy $g) use ($amavis, $json, $cols) {
+        $app->group('/api/policies', function (RouteCollectorProxy $g) use ($amavis, $json, $cols, $audit) {
             $g->get('', function (Req $q, Res $r) use ($amavis, $json) {
                 $rows = $amavis()->query('SELECT p.id, p.policy_name AS name, COUNT(u.id) AS users FROM policy p
                     LEFT JOIN users u ON u.policy_id = p.id GROUP BY p.id, p.policy_name ORDER BY p.policy_name')->fetchAll(\PDO::FETCH_ASSOC);
@@ -46,7 +46,7 @@ final class Policies
                 return $row ? $json($r, self::out($row)) : $json($r, ['error' => 'not_found'], 404);
             });
 
-            $g->post('', function (Req $q, Res $r) use ($amavis, $json) {
+            $g->post('', function (Req $q, Res $r) use ($amavis, $json, $audit) {
                 $v = self::validate((array) $q->getParsedBody(), true);
                 if (is_string($v)) {
                     return $json($r, ['error' => $v], 422);
@@ -55,6 +55,7 @@ final class Policies
                     $pdo = $amavis();
                     $pdo->prepare('INSERT INTO policy (' . implode(', ', array_keys($v)) . ') VALUES (' . implode(', ', array_fill(0, count($v), '?')) . ')')
                         ->execute(array_values($v));
+                    $audit->log($q, 'policy_create', (string) ($v['policy_name'] ?? ''), $v);
                     return $json($r, ['id' => (int) $pdo->lastInsertId()], 201);
                 } catch (PDOException $e) {
                     return self::dup($e) ? $json($r, ['error' => 'duplicate'], 409) : throw $e;
@@ -62,7 +63,7 @@ final class Policies
             });
 
             // Mise à jour partielle : seuls les champs envoyés changent.
-            $g->put('/{id:[0-9]+}', function (Req $q, Res $r, array $a) use ($amavis, $json) {
+            $g->put('/{id:[0-9]+}', function (Req $q, Res $r, array $a) use ($amavis, $json, $audit) {
                 $v = self::validate((array) $q->getParsedBody(), false);
                 if (is_string($v) || !$v) {
                     return $json($r, ['error' => is_string($v) ? $v : 'invalid'], 422);
@@ -76,7 +77,11 @@ final class Policies
                 // rowCount() vaut 0 si rien n'a changé : on revérifie l'existence.
                 $ex = $amavis()->prepare('SELECT 1 FROM policy WHERE id = ?');
                 $ex->execute([$a['id']]);
-                return $ex->fetchColumn() ? $json($r, ['ok' => true]) : $json($r, ['error' => 'not_found'], 404);
+                if (!$ex->fetchColumn()) {
+                    return $json($r, ['error' => 'not_found'], 404);
+                }
+                $audit->log($q, 'policy_update', 'id ' . $a['id'], $v);
+                return $json($r, ['ok' => true]);
             });
         })->add($auth);
     }

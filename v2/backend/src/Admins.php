@@ -20,9 +20,9 @@ use Slim\Routing\RouteCollectorProxy;
  */
 final class Admins
 {
-    public static function routes(SlimApp $app, callable $db, callable $json): void
+    public static function routes(SlimApp $app, callable $db, callable $json, Audit $audit): void
     {
-        $app->group('/api/admins', function (RouteCollectorProxy $g) use ($db, $json) {
+        $app->group('/api/admins', function (RouteCollectorProxy $g) use ($db, $json, $audit) {
             $g->get('', function (Req $q, Res $r) use ($db, $json) {
                 $pdo = $db();
                 $rows = $pdo->query('SELECT username, name, isglobaladmin, active FROM mailbox
@@ -53,7 +53,7 @@ final class Admins
             });
 
             // role = none (retirer) | domain (+ domains) | global
-            $g->put('/{username:[^/]+}', function (Req $q, Res $r, array $a) use ($db, $json) {
+            $g->put('/{username:[^/]+}', function (Req $q, Res $r, array $a) use ($db, $json, $audit) {
                 $b = (array) $q->getParsedBody();
                 $user = $a['username']; // déjà décodé par Slim : ne pas décoder une seconde fois
                 $role = $b['role'] ?? null;
@@ -105,6 +105,7 @@ final class Admins
                     }
                     $setFlags(1, 0);   // ...puis le privilège
                 }
+                $audit->log($q, 'admin_role', $user, ['role' => $role, 'domains' => $domains]);
                 return $json($r, ['ok' => true]);
             });
         })->add(Scope::globalOnly($json));

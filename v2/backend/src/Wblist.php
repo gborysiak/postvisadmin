@@ -17,7 +17,7 @@ use Slim\Routing\RouteCollectorProxy;
  */
 final class Wblist
 {
-    public static function routes(SlimApp $app, callable $amavis, callable $json): void
+    public static function routes(SlimApp $app, callable $amavis, callable $json, Audit $audit): void
     {
         $auth = function (Req $q, Handler $h) use ($json): Res {
             if (!Scope::authenticated()) {
@@ -26,7 +26,7 @@ final class Wblist
             return $h->handle($q);
         };
 
-        $app->group('/api/wblist', function (RouteCollectorProxy $g) use ($amavis, $json) {
+        $app->group('/api/wblist', function (RouteCollectorProxy $g) use ($amavis, $json, $audit) {
             $g->get('', function (Req $q, Res $r) use ($amavis, $json) {
                 $p = $q->getQueryParams();
                 $wb = ($p['wb'] ?? 'B') === 'W' ? 'W' : 'B';
@@ -49,7 +49,7 @@ final class Wblist
                 return $json($r, $st->fetchAll(PDO::FETCH_ASSOC));
             });
 
-            $g->post('', function (Req $q, Res $r) use ($amavis, $json) {
+            $g->post('', function (Req $q, Res $r) use ($amavis, $json, $audit) {
                 $b = (array) $q->getParsedBody();
                 $recipient = strtolower(trim((string) ($b['recipient'] ?? '')));
                 $sender = strtolower(trim((string) ($b['sender'] ?? '')));
@@ -80,10 +80,11 @@ final class Wblist
                 if (!$ex->fetchColumn()) {
                     $pdo->prepare('INSERT INTO wblist (rid, sid, wb) VALUES (?, ?, ?)')->execute([$rid, $sid, $wb]);
                 }
+                $audit->log($q, 'wblist_add', $recipient, ['sender' => $sender, 'wb' => $wb]);
                 return $json($r, ['rid' => $rid, 'sid' => $sid, 'wb' => $wb], 201);
             });
 
-            $g->delete('/{rid:[0-9]+}/{sid:[0-9]+}', function (Req $q, Res $r, array $a) use ($amavis, $json) {
+            $g->delete('/{rid:[0-9]+}/{sid:[0-9]+}', function (Req $q, Res $r, array $a) use ($amavis, $json, $audit) {
                 $pdo = $amavis();
                 $st = $pdo->prepare('SELECT email FROM users WHERE id = ?');
                 $st->execute([(int) $a['rid']]);
@@ -94,6 +95,9 @@ final class Wblist
                 }
                 $del = $pdo->prepare('DELETE FROM wblist WHERE rid = ? AND sid = ?');
                 $del->execute([(int) $a['rid'], (int) $a['sid']]);
+                $sender = $pdo->prepare('SELECT email FROM mailaddr WHERE id = ?');
+                $sender->execute([(int) $a['sid']]);
+                $audit->log($q, 'wblist_delete', (string) $email, ['sender' => (string) $sender->fetchColumn(), 'deleted' => $del->rowCount()]);
                 return $json($r, ['deleted' => $del->rowCount()]);
             });
         })->add($auth);
