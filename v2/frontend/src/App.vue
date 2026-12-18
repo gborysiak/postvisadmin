@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import History from './components/History.vue'
 import Quarantine from './components/Quarantine.vue'
 import Wblist from './components/Wblist.vue'
 
@@ -11,7 +12,7 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const me = ref<Me | null>(null)
-const view = ref<'quarantine' | 'lists'>('quarantine')
+const view = ref<'quarantine' | 'history' | 'lists'>('quarantine')
 
 const initial = computed(() => (me.value?.username[0] ?? '?').toUpperCase())
 
@@ -74,6 +75,7 @@ async function logout() {
         </span>
         <nav class="nav" aria-label="Navigation">
           <button :class="{ on: view === 'quarantine' }" :aria-current="view === 'quarantine'" @click="view = 'quarantine'">Quarantaine</button>
+          <button :class="{ on: view === 'history' }" :aria-current="view === 'history'" @click="view = 'history'">Historique</button>
           <button :class="{ on: view === 'lists' }" :aria-current="view === 'lists'" @click="view = 'lists'">Listes</button>
         </nav>
         <span class="who">
@@ -89,6 +91,7 @@ async function logout() {
 
     <main class="page">
       <Quarantine v-if="view === 'quarantine'" />
+      <History v-else-if="view === 'history'" />
       <Wblist v-else :username="me.username" :role="me.role" />
     </main>
   </template>
@@ -126,7 +129,10 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
 
 @media (max-width: 640px) {
   .id, .avatar, .name { display: none; }
-  .nav { margin-left: 0.4rem; }
+  /* 3 onglets : le menu passe sur sa propre ligne sous l'en-tête */
+  .bar { flex-wrap: wrap; }
+  .nav { order: 3; width: 100%; margin: 0; }
+  .nav button { flex: 1; }
   .nav button, .who button { padding: 0.4rem 0.6rem; font-size: 0.9rem; }
   .bar { padding: 0.6rem 1rem; }
   .page { padding: 1rem; }
