@@ -4,6 +4,7 @@ import History from './components/History.vue'
 import Policies from './components/Policies.vue'
 import Domains from './components/Domains.vue'
 import Admins from './components/Admins.vue'
+import Maintenance from './components/Maintenance.vue'
 import Quarantine from './components/Quarantine.vue'
 import Wblist from './components/Wblist.vue'
 
@@ -83,7 +84,7 @@ async function logout() {
           <button :class="{ on: view === 'history' }" :aria-current="view === 'history'" @click="view = 'history'">Historique</button>
           <button :class="{ on: view === 'lists' }" :aria-current="view === 'lists'" @click="view = 'lists'">Listes</button>
           <button v-if="me.role === 'global'" :class="{ on: view === 'policies' }" :aria-current="view === 'policies'" @click="view = 'policies'">Politiques</button>
-          <button v-if="me.role === 'global'" :class="{ on: view === 'domains' }" :aria-current="view === 'domains'" @click="view = 'domains'">Domaines</button>
+          <button v-if="me.role === 'global'" :class="{ on: view === 'domains' }" :aria-current="view === 'domains'" @click="view = 'domains'">Administration</button>
         </nav>
         <span class="who">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
@@ -103,6 +104,7 @@ async function logout() {
       <div v-else-if="view === 'domains'" class="stack">
         <Domains @changed="rev++" />
         <Admins :key="rev" :self="me.username" />
+        <Maintenance />
       </div>
       <Wblist v-else :username="me.username" :role="me.role" />
     </main>
