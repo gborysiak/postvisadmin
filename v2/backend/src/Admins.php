@@ -16,7 +16,7 @@ use Slim\Routing\RouteCollectorProxy;
  *
  * Les tables sont en MyISAM (pas de transaction) : l'ordre des écritures est choisi pour que
  * une interruption ne laisse qu'un reste inoffensif (domain_admins sans privilège), jamais un privilège en trop.
- * Un changement de rôle ne s'applique à une session ouverte qu'à sa prochaine connexion.
+ * Un changement de rôle s'applique tout de suite aux sessions ouvertes (le compte est relu à chaque requête, voir App).
  */
 final class Admins
 {
