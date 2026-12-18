@@ -137,7 +137,12 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
 
 .brand, .who button { white-space: nowrap; }
 .stack { display: grid; gap: 1.25rem; }
-.nav { display: inline-flex; gap: 0.25rem; margin-right: auto; margin-left: 1rem; }
+/* Le menu a sa propre ligne : 5 onglets + une longue adresse ne tiennent pas dans 980 px. */
+.bar { flex-wrap: wrap; }
+.nav { display: inline-flex; gap: 0.25rem; order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+.id { min-width: 0; }
+.id span, .id small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24rem; }
+.who { margin-left: auto; min-width: 0; }
 .nav button { border: 0; background: transparent; color: var(--muted); padding: 0.4rem 0.8rem; }
 .nav button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav button.on { color: var(--accent); background: var(--accent-soft); }
@@ -145,8 +150,6 @@ label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
 @media (max-width: 640px) {
   .id, .avatar, .name { display: none; }
   /* 3 onglets : le menu passe sur sa propre ligne sous l'en-tête */
-  .bar { flex-wrap: wrap; }
-  .nav { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
   .nav button { flex: 1 0 auto; }
   .nav button, .who button { padding: 0.4rem 0.6rem; font-size: 0.9rem; }
   .bar { padding: 0.6rem 1rem; }
