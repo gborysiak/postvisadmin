@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 namespace App;
 
+use Psr\Http\Message\ResponseInterface as Res;
+use Psr\Http\Message\ServerRequestInterface as Req;
+use Psr\Http\Server\RequestHandlerInterface as Handler;
+use Slim\Psr7\Response;
+
 /**
  * Portée de l'utilisateur connecté, d'après la session :
  * global = tout, domain = ses domaines (domain_admins), user = sa propre adresse.
@@ -46,5 +51,16 @@ final class Scope
     public static function authenticated(): bool
     {
         return !empty($_SESSION['username']);
+    }
+
+    /** Middleware : 401 sans session, 403 si l'utilisateur n'est pas super-admin. */
+    public static function globalOnly(callable $json): \Closure
+    {
+        return function (Req $q, Handler $h) use ($json): Res {
+            if (!self::authenticated()) {
+                return $json(new Response(), ['error' => 'unauthenticated'], 401);
+            }
+            return ($_SESSION['role'] ?? '') === 'global' ? $h->handle($q) : $json(new Response(), ['error' => 'forbidden'], 403);
+        };
     }
 }

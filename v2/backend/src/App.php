@@ -72,6 +72,9 @@ final class App
             return $json($r, ['status' => 'ok']);
         });
 
+        Domains::routes($app, $db, $json);
+        Admins::routes($app, $db, $json);
+
         if ($amavis) {
             Wblist::routes($app, $amavis, $json);
             Quarantine::routes($app, $amavis, $json, $pdp);

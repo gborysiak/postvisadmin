@@ -29,12 +29,7 @@ final class Policies
 
     public static function routes(SlimApp $app, callable $amavis, callable $json): void
     {
-        $auth = function (Req $q, Handler $h) use ($json): Res {
-            if (!Scope::authenticated()) {
-                return $json(new Response(), ['error' => 'unauthenticated'], 401);
-            }
-            return ($_SESSION['role'] ?? '') === 'global' ? $h->handle($q) : $json(new Response(), ['error' => 'forbidden'], 403);
-        };
+        $auth = Scope::globalOnly($json);
         $cols = implode(', ', self::FIELDS);
 
         $app->group('/api/policies', function (RouteCollectorProxy $g) use ($amavis, $json, $cols) {
