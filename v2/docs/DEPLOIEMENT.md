@@ -27,7 +27,7 @@ Le paquet contient le backend (vendor sans dépendances de dev), le front compil
 
 ## 2. Base de données
 
-Sur le serveur, en root MariaDB. **Sauvegarder d'abord** (`mysqldump vmail amavisd > /root/avant-postvis.sql`), même si rien d'existant n'est modifié.
+Sur le serveur, en root MariaDB. **Sauvegarder d'abord** (`mysqldump --databases vmail amavisd > /root/avant-postvis.sql`, puis `tail -1` doit afficher « Dump completed »), même si rien d'existant n'est modifié.
 
 ```
 # L'archive contient un dossier racine « postvisadmin » : le dépaqueter tel quel dans /var/www/html
