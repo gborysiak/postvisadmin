@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-type Preview = { days: number; unfinished: number; quarantined: number; orphans: { msgrcpt: number; quarantine: number; maddr: number } }
-type Done = { unfinished: number; quarantined: number; msgrcpt: number; quarantine: number; maddr: number }
+type Preview = { days: number; unfinished: number; quarantined: number; audit: number; audit_days: number; orphans: { msgrcpt: number; quarantine: number; maddr: number } }
+type Done = { unfinished: number; quarantined: number; audit: number; msgrcpt: number; quarantine: number; maddr: number }
 
 const days = ref(14)
 const preview = ref<Preview | null>(null)
 const logs = ref(true)
 const quarantine = ref(false)
+const audit = ref(false)
 const confirming = ref(false)
 const busy = ref(false)
 const notice = ref('')
@@ -26,8 +27,8 @@ async function load() {
 
 const orphans = computed(() => (preview.value ? preview.value.orphans.msgrcpt + preview.value.orphans.quarantine + preview.value.orphans.maddr : 0))
 // Ce qui serait réellement supprimé avec la sélection actuelle (les orphelins partent toujours avec).
-const total = computed(() => (preview.value ? (logs.value ? preview.value.unfinished : 0) + (quarantine.value ? preview.value.quarantined : 0) + orphans.value : 0))
-const tasks = computed(() => [...(logs.value ? ['logs'] : []), ...(quarantine.value ? ['quarantine'] : [])])
+const total = computed(() => (preview.value ? (logs.value ? preview.value.unfinished : 0) + (quarantine.value ? preview.value.quarantined : 0) + (audit.value ? preview.value.audit : 0) + orphans.value : 0))
+const tasks = computed(() => [...(logs.value ? ['logs'] : []), ...(quarantine.value ? ['quarantine'] : []), ...(audit.value ? ['audit'] : [])])
 
 async function run() {
   if (!confirming.value) { confirming.value = true; return }
@@ -36,7 +37,7 @@ async function run() {
   notice.value = error.value = ''
   try {
     const { deleted } = (await api('POST', '/api/maintenance', { tasks: tasks.value, days: days.value })) as { deleted: Done }
-    notice.value = `Nettoyage terminé : ${deleted.unfinished} message(s) inachevé(s), ${deleted.quarantined} en quarantaine, ${deleted.msgrcpt + deleted.quarantine + deleted.maddr} entrée(s) orpheline(s) supprimé(s).`
+    notice.value = `Nettoyage terminé : ${deleted.unfinished} message(s) inachevé(s), ${deleted.quarantined} en quarantaine, ${deleted.audit} d’audit, ${deleted.msgrcpt + deleted.quarantine + deleted.maddr} entrée(s) orpheline(s) supprimé(s).`
     await load()
   } catch (e) {
     error.value = (e as Error).message
@@ -72,6 +73,10 @@ onMounted(load)
           </select>
           <small class="muted">À supprimer : {{ preview.quarantined }} (les messages déjà livrés ne sont pas touchés)</small>
         </span>
+      </label>
+      <label class="task">
+        <input v-model="audit" type="checkbox" @change="confirming = false" />
+        <span><b>Journal d’audit</b> : entrées de plus d’un an ({{ preview.audit_days }} jours)<small class="muted">À supprimer : {{ preview.audit }}</small></span>
       </label>
       <p class="muted orph">Entrées orphelines (destinataires, blocs de quarantaine, adresses) : {{ orphans }} — toujours nettoyées avec les opérations ci-dessus.</p>
     </div>

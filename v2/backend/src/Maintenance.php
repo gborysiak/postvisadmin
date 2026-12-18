@@ -21,6 +21,7 @@ use Slim\Routing\RouteCollectorProxy;
 final class Maintenance
 {
     private const DAYS = [7, 14, 30, 90];
+    private const AUDIT_DAYS = 365; // rétention du journal d'audit
     // hex() : 'S' (quarantaine) et 's' (livré) ne se distinguent pas avec une collation insensible à la casse.
     private const QUARANTINED = "hex(content) IN ('53', '56')"; // S, V
 
@@ -35,6 +36,8 @@ final class Maintenance
                     'days' => $days,
                     'unfinished' => self::count($pdo, 'SELECT COUNT(*) FROM msgs WHERE content IS NULL AND time_num < ?', [time() - 3600]),
                     'quarantined' => self::count($pdo, 'SELECT COUNT(*) FROM msgs WHERE ' . self::QUARANTINED . ' AND time_num < ?', [time() - $days * 86400]),
+                    'audit' => self::auditCount($pdo),
+                    'audit_days' => self::AUDIT_DAYS,
                     'orphans' => [
                         'msgrcpt' => self::count($pdo, 'SELECT COUNT(*) FROM msgrcpt WHERE NOT EXISTS (SELECT 1 FROM msgs WHERE mail_id = msgrcpt.mail_id)'),
                         'quarantine' => self::count($pdo, 'SELECT COUNT(*) FROM quarantine WHERE NOT EXISTS (SELECT 1 FROM msgs WHERE mail_id = quarantine.mail_id)'),
@@ -47,7 +50,7 @@ final class Maintenance
             $g->post('', function (Req $q, Res $r) use ($amavis, $json, $audit) {
                 $b = (array) $q->getParsedBody();
                 $tasks = $b['tasks'] ?? null;
-                if (!is_array($tasks) || !$tasks || array_diff($tasks, ['logs', 'quarantine'])) {
+                if (!is_array($tasks) || !$tasks || array_diff($tasks, ['logs', 'quarantine', 'audit'])) {
                     return $json($r, ['error' => 'invalid_tasks'], 422);
                 }
                 if (array_key_exists('days', $b) && !in_array($b['days'], self::DAYS, true)) {
@@ -55,7 +58,7 @@ final class Maintenance
                 }
                 $days = self::days($b['days'] ?? null);
                 $pdo = $amavis();
-                $done = ['unfinished' => 0, 'quarantined' => 0, 'msgrcpt' => 0, 'quarantine' => 0, 'maddr' => 0];
+                $done = ['unfinished' => 0, 'quarantined' => 0, 'audit' => 0, 'msgrcpt' => 0, 'quarantine' => 0, 'maddr' => 0];
 
                 $pdo->beginTransaction();
                 try {
@@ -64,6 +67,9 @@ final class Maintenance
                     }
                     if (in_array('quarantine', $tasks, true)) {
                         $done['quarantined'] = self::run($pdo, 'DELETE FROM msgs WHERE ' . self::QUARANTINED . ' AND time_num < ?', [time() - $days * 86400]);
+                    }
+                    if (in_array('audit', $tasks, true)) {
+                        $done['audit'] = self::run($pdo, 'DELETE FROM postvis_audit WHERE ts < ?', [date('Y-m-d H:i:s', time() - self::AUDIT_DAYS * 86400)]);
                     }
                     // Orphelins : toujours après les suppressions ci-dessus (ordre : dépendants d'abord, adresses en dernier).
                     $done['msgrcpt'] = self::run($pdo, 'DELETE FROM msgrcpt WHERE NOT EXISTS (SELECT 1 FROM msgs WHERE mail_id = msgrcpt.mail_id)');
@@ -78,6 +84,16 @@ final class Maintenance
                 return $json($r, ['deleted' => $done]);
             });
         })->add(Scope::globalOnly($json));
+    }
+
+    /** Entrées d'audit à purger ; 0 si la table n'existe pas encore (v2/sql/audit.sql pas passé). */
+    private static function auditCount(PDO $pdo): int
+    {
+        try {
+            return self::count($pdo, 'SELECT COUNT(*) FROM postvis_audit WHERE ts < ?', [date('Y-m-d H:i:s', time() - self::AUDIT_DAYS * 86400)]);
+        } catch (\PDOException) {
+            return 0;
+        }
     }
 
     private static function days(mixed $v): int

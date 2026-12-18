@@ -115,6 +115,24 @@ final class MaintenanceTest extends TestCase
         $this->assertSame(3, $this->call('POST', '/api/maintenance', ['tasks' => ['quarantine'], 'days' => 7])[1]['deleted']['quarantined']);
     }
 
+    public function testAuditPurgeKeepsLastYearAndLogsItself(): void
+    {
+        $this->amavis->exec('CREATE TABLE postvis_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, actor TEXT, role TEXT, action TEXT, target TEXT, detail TEXT, ip TEXT)');
+        $ins = $this->amavis->prepare('INSERT INTO postvis_audit (ts, action) VALUES (?, ?)');
+        $ins->execute([date('Y-m-d H:i:s', $this->now - 400 * 86400), 'vieux']);
+        $ins->execute([date('Y-m-d H:i:s', $this->now - 364 * 86400), 'recent']);
+        $this->assertSame([365, 1], [$this->call('GET', '/api/maintenance')[1]['audit_days'], $this->call('GET', '/api/maintenance')[1]['audit']]);
+
+        $this->assertSame(1, $this->call('POST', '/api/maintenance', ['tasks' => ['audit']])[1]['deleted']['audit']);
+        $this->assertSame(['recent', 'maintenance'], $this->amavis->query('SELECT action FROM postvis_audit ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertSame(0, $this->call('GET', '/api/maintenance')[1]['audit']);
+    }
+
+    public function testPreviewWithoutAuditTable(): void
+    {
+        $this->assertSame(0, $this->call('GET', '/api/maintenance')[1]['audit']); // table absente : pas d'erreur
+    }
+
     public function testValidation(): void
     {
         foreach ([[], ['tasks' => []], ['tasks' => ['tout']], ['tasks' => ['logs', 'drop']], ['tasks' => 'logs'],
