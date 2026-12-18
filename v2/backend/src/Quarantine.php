@@ -189,7 +189,7 @@ final class Quarantine
     }
 
     /** Chaîne d'octets Amavis -> UTF-8 valide (décodage MIME des en-têtes si besoin). */
-    private static function text(mixed $v): string
+    public static function text(mixed $v): string
     {
         $s = (string) $v;
         if (str_contains($s, '=?')) {

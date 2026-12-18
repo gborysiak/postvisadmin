@@ -75,6 +75,7 @@ final class App
         if ($amavis) {
             Wblist::routes($app, $amavis, $json);
             Quarantine::routes($app, $amavis, $json, $pdp);
+            History::routes($app, $amavis, $json);
         }
 
         return $app;
