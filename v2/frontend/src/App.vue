@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import History from './components/History.vue'
+import Policies from './components/Policies.vue'
 import Quarantine from './components/Quarantine.vue'
 import Wblist from './components/Wblist.vue'
 
@@ -12,7 +13,7 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const me = ref<Me | null>(null)
-const view = ref<'quarantine' | 'history' | 'lists'>('quarantine')
+const view = ref<'quarantine' | 'history' | 'lists' | 'policies'>('quarantine')
 
 const initial = computed(() => (me.value?.username[0] ?? '?').toUpperCase())
 
@@ -38,6 +39,7 @@ async function login() {
 async function logout() {
   await fetch('/api/logout', { method: 'POST' })
   me.value = null
+  view.value = 'quarantine' // l'onglet Politiques n'existe que pour un super-admin
 }
 </script>
 
@@ -77,6 +79,7 @@ async function logout() {
           <button :class="{ on: view === 'quarantine' }" :aria-current="view === 'quarantine'" @click="view = 'quarantine'">Quarantaine</button>
           <button :class="{ on: view === 'history' }" :aria-current="view === 'history'" @click="view = 'history'">Historique</button>
           <button :class="{ on: view === 'lists' }" :aria-current="view === 'lists'" @click="view = 'lists'">Listes</button>
+          <button v-if="me.role === 'global'" :class="{ on: view === 'policies' }" :aria-current="view === 'policies'" @click="view = 'policies'">Politiques</button>
         </nav>
         <span class="who">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
@@ -92,6 +95,7 @@ async function logout() {
     <main class="page">
       <Quarantine v-if="view === 'quarantine'" />
       <History v-else-if="view === 'history'" />
+      <Policies v-else-if="view === 'policies'" />
       <Wblist v-else :username="me.username" :role="me.role" />
     </main>
   </template>
