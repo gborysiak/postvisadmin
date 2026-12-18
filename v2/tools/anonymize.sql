@@ -103,10 +103,12 @@ UPDATE msgrcpt SET smtp_resp = '250 2.0.0 Ok';
 -- Bilan affiché au terminal : une ligne sans message correspondant dans msgs est supprimée (v2 ne peut pas l'afficher).
 SELECT COUNT(*) AS quarantine_lignes_source, COUNT(DISTINCT mail_id) AS mails_distincts,
   SUM(NOT EXISTS (SELECT 1 FROM msgs m WHERE m.mail_id = quarantine.mail_id)) AS sans_message_correspondant FROM quarantine;
-DELETE FROM quarantine WHERE chunk_ind > 0;
+-- Un seul morceau par mail suffit (la numérotation d'Amavis commence à 1, pas à 0).
+DELETE q FROM quarantine q JOIN (SELECT mail_id, MIN(chunk_ind) AS first_chunk FROM quarantine GROUP BY mail_id) f
+  ON f.mail_id = q.mail_id AND q.chunk_ind > f.first_chunk;
 UPDATE quarantine q JOIN msgs m ON m.mail_id = q.mail_id
   SET q.mail_text = CONCAT('From: ', m.from_addr, '\r\nSubject: ', m.subject, '\r\nMessage-ID: <', m.message_id,
-                           '>\r\nContent-Type: text/plain\r\n\r\nContenu anonymisé.\r\n');
+                           '>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nContenu anonymisé.\r\n');
 DELETE FROM quarantine WHERE mail_text NOT LIKE 'From: %';
 SELECT COUNT(*) AS quarantine_lignes_conservees FROM quarantine;
 
