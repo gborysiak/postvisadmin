@@ -68,7 +68,7 @@ Toutes les réponses sont en JSON. Sans session : `401 {"error":"unauthenticated
 | `POST /api/login` `{username,password}` | public | connexion (429 si trop de tentatives) |
 | `POST /api/logout` | session | déconnexion |
 | `GET /api/me` | session | profil à jour |
-| `GET /api/wblist?wb=W\|B&limit&offset` | session | listes blanche/noire dans la portée |
+| `GET /api/wblist?wb=W\|B&limit&offset&q` | session | listes blanche/noire dans la portée |
 | `POST /api/wblist` `{recipient,sender,wb}` | session | ajoute ou change une entrée |
 | `DELETE /api/wblist/{rid}/{sid}` | session | supprime une entrée |
 | `GET /api/quarantine?q&field=sender\|subject&limit&offset` | session | messages en quarantaine (hors déjà libérés/supprimés) |
