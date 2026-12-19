@@ -75,7 +75,7 @@ final class App
 
         $app->get('/api/health', fn (Req $q, Res $r) => $json($r, ['status' => 'ok']));
 
-        // Même table et même hash (password_verify) que l'ancienne appli : aucun reset de mot de passe.
+        // Même table mailbox et mêmes hashs qu'iRedMail / Dovecot : aucun reset de mot de passe.
         $app->post('/api/login', function (Req $q, Res $r) use ($db, $json, $throttle, $audit) {
             $b = (array) $q->getParsedBody();
             $user = (string) ($b['username'] ?? '');
@@ -94,8 +94,8 @@ final class App
             $pdo = $db();
             $row = self::account($pdo, $user);
 
-            // Même coût (un password_verify) que le compte existe ou non : pas de différence de temps exploitable.
-            $ok = password_verify($pass, $row['password'] ?? self::DUMMY_HASH) && $row;
+            // Coût comparable que le compte existe ou non : pas de différence de temps exploitable.
+            $ok = self::verify($pass, $row['password'] ?? self::DUMMY_HASH) && $row;
 
             // Message unique : ne pas révéler si le compte existe (ni s'il est désactivé ou expiré).
             if (!$ok || !self::usable($row)) {
@@ -157,6 +157,21 @@ final class App
         $st = $pdo->prepare('SELECT password, isadmin, isglobaladmin, domain, active, expired FROM mailbox WHERE username = ?');
         $st->execute([$user]);
         return $st->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /** Formats Dovecot/iRedMail : {SSHA512}, {SSHA256}, {SSHA}, et les hashs crypt(), préfixés ou non. */
+    private static function verify(string $pass, string $hash): bool
+    {
+        if (preg_match('/^\{SSHA(512|256|)\}(.+)$/i', $hash, $m)) {
+            // Un bcrypt factice : sinon ces comptes répondraient plus vite que les comptes inconnus.
+            password_verify($pass, self::DUMMY_HASH);
+            $algo = $m[1] === '' ? 'sha1' : 'sha' . $m[1];
+            $len = strlen(hash($algo, '', true));
+            $raw = (string) base64_decode($m[2], true);
+            return strlen($raw) > $len
+                && hash_equals(substr($raw, 0, $len), hash($algo, $pass . substr($raw, $len), true));
+        }
+        return password_verify($pass, preg_replace('/^\{(CRYPT|BLF-CRYPT|SHA512-CRYPT|SHA256-CRYPT|MD5-CRYPT)\}/i', '', $hash));
     }
 
     /** Compte actif et non expiré. */

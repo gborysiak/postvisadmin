@@ -56,6 +56,28 @@ final class SecurityTest extends TestCase
         $this->assertSame(429, $this->login('a@x.fr', 'secret'));
     }
 
+    public function testIredmailPasswordSchemes(): void
+    {
+        $salted = fn (string $algo, string $tag) => $tag . base64_encode(hash($algo, 'secret' . 'sel!', true) . 'sel!');
+        $hashes = [
+            $salted('sha512', '{SSHA512}'),
+            $salted('sha256', '{SSHA256}'),
+            $salted('sha1', '{SSHA}'),
+            '{CRYPT}' . crypt('secret', '$6$abcdefgh$'),
+            '{BLF-CRYPT}' . password_hash('secret', PASSWORD_BCRYPT),
+        ];
+        foreach ($hashes as $i => $hash) {
+            $this->pdo->prepare('UPDATE mailbox SET password = ?')->execute([$hash]);
+            $this->assertSame(200, $this->login('a@x.fr', 'secret', "198.51.100.$i"), $hash);
+            $this->assertSame(401, $this->login('a@x.fr', 'Secret', "198.51.100.$i"), $hash);
+        }
+        // hash illisible, tronqué (sans sel) ou format en clair : jamais accepté, même si l'on saisit sa valeur
+        foreach (['{SSHA512}%%%', '{SSHA}' . base64_encode(sha1('secret', true)), '{PLAIN}secret', 'secret', ''] as $i => $hash) {
+            $this->pdo->prepare('UPDATE mailbox SET password = ?')->execute([$hash]);
+            $this->assertSame(401, $this->login('a@x.fr', 'secret', "192.0.2.$i"), $hash);
+        }
+    }
+
     public function testThrottleReservesBeforeVerifying(): void
     {
         // Une tentative est comptée dès sa réservation : même sans « échec » enregistré, la 9e est refusée (rafale parallèle).
