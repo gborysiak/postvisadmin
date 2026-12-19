@@ -132,7 +132,7 @@ Les orphelins (`msgrcpt`, `quarantine`, `maddr`) sont toujours nettoyés avec le
 **Cron du limiteur** : `tools/purge-throttle.sh [dossier]` supprime les fichiers du limiteur de plus de 15 minutes (uniquement ceux dont le nom est une empreinte sha256). Exemple, `/etc/cron.d/postvis-throttle` :
 
 ```
-*/15 * * * * www-data /var/www/html/postvisadmin-v2/tools/purge-throttle.sh /var/lib/postvis/throttle
+*/15 * * * * www-data /var/www/postvisadmin-v2/tools/purge-throttle.sh /var/lib/postvis/throttle
 ```
 
 ## 8. Configuration (`backend/.env`)
