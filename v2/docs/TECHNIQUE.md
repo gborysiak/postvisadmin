@@ -180,7 +180,7 @@ npm run dev                     # http://localhost:5173
 - Le proxy Vite garde le `Host` du navigateur (`changeOrigin: false`) : nécessaire au contrôle d'origine.
 - Avec la CLI PHP, pour que les variables d'environnement l'emportent : `php -d variables_order=EGPCS`.
 
-**Tests** : `cd v2/backend && vendor/bin/phpunit` (85 tests). Les modules sont testés sur SQLite en mémoire ; les requêtes sont écrites pour fonctionner sur MariaDB et SQLite. Le front se vérifie avec `npm run build` (`vue-tsc` puis Vite).
+**Tests** : `cd v2/backend && vendor/bin/phpunit` (86 tests). Les modules sont testés sur SQLite en mémoire ; les requêtes sont écrites pour fonctionner sur MariaDB et SQLite. Le front se vérifie avec `npm run build` (`vue-tsc` puis Vite).
 
 **Données de test** : `tools/anonymize.sh vmail.sql amavisd.sql [dossier]` charge deux dumps dans des bases temporaires **locales** (il refuse un hôte distant), remplace domaines, adresses, IP, sujets, identifiants et mots de passe par des pseudonymes déterministes, puis produit deux dumps anonymisés (`v2/anon-out/`, ignoré par git). Variables : `ANON_MYSQL_OPTS` (défaut `-uroot`), `ANON_PASSWORD` (défaut `devpass`). Ne jamais lancer contre la production.
 
@@ -192,12 +192,12 @@ Procédure complète, pas à pas, avec vérifications et retour arrière : [DEPL
 - `sql/audit.sql` crée la table d'audit, `sql/grants.sql` crée le compte MySQL aux droits minimaux ;
 - `deploy/nginx-postvis.conf` (HTTPS, HSTS, CSP, limitation de `/api/login`, php-fpm) et `deploy/postvis-throttle.cron` sont les fichiers serveur à adapter ;
 - `REMOTE_ADDR` doit être l'IP réelle du client (php-fpm direct derrière nginx convient), sinon le plafond par IP bloquerait tous les clients ensemble ;
-- la libération de quarantaine (`AMAVIS_PDP`) n'a pas encore été validée sur une vraie instance Amavis.
+- la libération de quarantaine (`AMAVIS_PDP=127.0.0.1:9998` sous iRedMail) a été validée en production.
 
 ## 11. Limites connues
 
-- Le code n'a été exécuté (tests et essais) que sous PHP 8.3. La compatibilité 8.1 repose sur l'analyse (dépendances de production toutes compatibles, aucune syntaxe ou fonction postérieure à 8.1) : à confirmer sur le serveur (`find backend/src backend/public -name '*.php' -exec php -l {} \;` puis les vérifications de `DEPLOIEMENT.md`).
-- Libération AM.PDP non testée contre un Amavis réel (testée avec un faux serveur).
+- Les tests automatiques ne tournent que sous PHP 8.3 ; sous PHP 8.1 (production), la compatibilité est confirmée par l'usage et non par la suite de tests.
+- Libération AM.PDP : les tests automatiques utilisent un faux serveur ; en production, seule la libération d'un spam a été essayée.
 - Le rôle de domaine n'a été testé qu'en tests unitaires, pas sur des données réelles.
 - Le limiteur est basé sur des fichiers : un seul serveur web (passer à Redis/APCu sinon).
 - Le journal d'audit est purgé à 365 jours (constante `Maintenance::AUDIT_DAYS`).

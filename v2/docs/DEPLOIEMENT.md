@@ -96,9 +96,9 @@ chmod 0644 /etc/cron.d/postvis-throttle
 
 Purge toutes les 15 minutes du dossier du limiteur (adapter le chemin si `THROTTLE_DIR` diffère). La purge du journal d'audit (plus d'un an) et celle de la quarantaine se font depuis l'écran *Administration > Maintenance*.
 
-## 6. Libération de quarantaine (optionnel, à valider)
+## 6. Libération de quarantaine (optionnel)
 
-La libération passe par le protocole **AM.PDP** d'Amavis. Il faut qu'Amavis écoute en AM.PDP sur une socket réservée à la machine locale (par exemple `127.0.0.1:9998`) et que `AMAVIS_PDP` pointe dessus. Cette fonction n'a été testée qu'avec un faux serveur : **valider sur une vraie instance** (§7, dernière ligne) avant de l'annoncer aux utilisateurs. Tant que `AMAVIS_PDP` est vide, le bouton répond « non configuré » et le reste fonctionne.
+La libération passe par le protocole **AM.PDP** d'Amavis. Il faut qu'Amavis écoute en AM.PDP sur une socket réservée à la machine locale (par exemple `127.0.0.1:9998`) et que `AMAVIS_PDP` pointe dessus. Validée en production sur une installation iRedMail (libération d'un spam), qui écoute déjà sur `9998` avec la politique `AM.PDP-INET` et `auth_required_release => 1` : aucune modification d'Amavis n'a été nécessaire. Vérifier avec `ss -ltnp | grep -w 9998`, puis faire l'essai du §7 (dernière ligne). Tant que `AMAVIS_PDP` est vide, le bouton répond « non configuré » et le reste fonctionne.
 
 ## 7. Vérifications après installation
 
