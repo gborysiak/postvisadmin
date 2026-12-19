@@ -42,7 +42,7 @@ v2/
 
 ## 3. Authentification, rôles et portée
 
-**Connexion** (`POST /api/login`) : même table (`vmail.mailbox`) et même hash (`password_verify`) que l'ancienne application, aucun reset de mot de passe. Un compte doit être `active = 1` et non expiré. Le message d'erreur est unique (`invalid_credentials`) et un compte inexistant coûte autant de temps qu'un compte réel (hash factice), pour ne pas révéler l'existence des comptes.
+**Connexion** (`POST /api/login`) : même table (`vmail.mailbox`) que l'ancienne application, aucun reset de mot de passe. Formats acceptés : `{SSHA512}`, `{SSHA256}`, `{SSHA}` (Dovecot/iRedMail) et les hashs `crypt()` (bcrypt, SHA-512…), préfixés ou non ; les formats en clair sont refusés. Un compte doit être `active = 1` et non expiré. Le message d'erreur est unique (`invalid_credentials`) et un compte inexistant coûte autant de temps qu'un compte réel (hash factice), pour ne pas révéler l'existence des comptes.
 
 **Rôles** (iRedMail) :
 
