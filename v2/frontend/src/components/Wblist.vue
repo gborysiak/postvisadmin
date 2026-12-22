@@ -31,15 +31,20 @@ async function api(url: string, init?: RequestInit) {
   return data
 }
 
+let request = 0
+
 async function load() {
+  const current = ++request // une réponse plus ancienne ne doit pas écraser la dernière
   loading.value = true
   error.value = ''
   try {
-    rows.value = await api(`/api/wblist?wb=${wb.value}&limit=${PAGE}&offset=${offset.value}`)
+    const params = new URLSearchParams({ wb: wb.value, limit: String(PAGE), offset: String(offset.value), q: filter.value.trim() })
+    const data = await api(`/api/wblist?${params}`)
+    if (current === request) rows.value = data
   } catch (e) {
-    error.value = (e as Error).message
+    if (current === request) error.value = (e as Error).message
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
 }
 
@@ -68,16 +73,16 @@ async function remove(r: Row) {
   }
 }
 
-// Filtre côté client sur la page affichée (le serveur pagine).
-const shown = computed(() => {
-  const f = filter.value.trim().toLowerCase()
-  return f ? rows.value.filter((r) => r.sender.includes(f) || r.recipient.includes(f)) : rows.value
-})
-
 const page = computed(() => offset.value / PAGE + 1)
 const isBlack = computed(() => wb.value === 'B')
 
 watch(wb, () => { offset.value = 0; load() })
+// Filtre appliqué par le serveur sur toute la liste ; on attend la fin de la frappe.
+let typing: ReturnType<typeof setTimeout> | undefined
+watch(filter, () => {
+  clearTimeout(typing)
+  typing = setTimeout(() => { offset.value = 0; load() }, 300)
+})
 onMounted(load)
 </script>
 
@@ -107,20 +112,20 @@ onMounted(load)
     <p v-if="error" class="alert" role="alert">{{ error }}</p>
 
     <div class="toolbar">
-      <input v-model="filter" class="filter" type="search" placeholder="Filtrer la page…" aria-label="Filtrer" />
-      <span class="muted count">{{ shown.length }} entrée{{ shown.length > 1 ? 's' : '' }}</span>
+      <input v-model="filter" class="filter" type="search" placeholder="Filtrer la liste…" aria-label="Filtrer" />
+      <span class="muted count">{{ rows.length }} entrée{{ rows.length > 1 ? 's' : '' }} sur la page</span>
     </div>
 
     <div class="scroll">
       <table>
         <thead><tr><th>Destinataire</th><th>Expéditeur</th><th class="act"></th></tr></thead>
         <tbody>
-          <tr v-for="r in shown" :key="`${r.rid}-${r.sid}`">
+          <tr v-for="r in rows" :key="`${r.rid}-${r.sid}`">
             <td>{{ r.recipient }}</td>
             <td><span class="chip" :class="isBlack ? 'bad' : 'good'">{{ r.sender.trim() || '(expéditeur vide)' }}</span></td>
             <td class="act"><button class="btn-danger" @click="remove(r)">Supprimer</button></td>
           </tr>
-          <tr v-if="!shown.length">
+          <tr v-if="!rows.length">
             <td colspan="3" class="empty">{{ loading ? 'Chargement…' : 'Aucune entrée' }}</td>
           </tr>
         </tbody>

@@ -62,6 +62,18 @@ final class WblistTest extends TestCase
         $this->assertSame(['u@x.fr'], $this->recipients('?wb=W'));
     }
 
+    public function testFilterAppliesBeforePagination(): void
+    {
+        $this->as('global');
+        // 'v@x.fr' est le dernier destinataire : hors de la première page d'une ligne sans filtre.
+        $this->assertSame(['v@x.fr'], $this->recipients('?limit=1&q=V%40X'));
+        $this->assertSame(['@.', 'b@other.org', 'u@x.fr', 'v@x.fr'], $this->recipients('?q=evil'));
+        $this->assertSame([], $this->recipients('?q=%25')); // '%' saisi n'est pas un joker
+
+        $this->as('domain', ['x.fr']);
+        $this->assertSame(['u@x.fr', 'v@x.fr'], $this->recipients('?q=evil')); // la portée reste appliquée
+    }
+
     public function testAddCreatesSenderAndUpdatesType(): void
     {
         $this->as('user');

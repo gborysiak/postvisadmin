@@ -33,6 +33,13 @@ final class Wblist
                 $limit = max(1, min(500, (int) ($p['limit'] ?? 50)));
                 $offset = max(0, (int) ($p['offset'] ?? 0));
                 [$where, $args] = Scope::sql('u.email');
+                // Filtre sur toute la liste (avant pagination). '!' échappe les jokers LIKE saisis.
+                $search = strtolower(trim((string) ($p['q'] ?? '')));
+                if ($search !== '') {
+                    $like = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                    $where = "$where AND (m.email LIKE ? ESCAPE '!' OR u.email LIKE ? ESCAPE '!')";
+                    array_push($args, $like, $like);
+                }
 
                 $st = $amavis()->prepare(
                     "SELECT w.rid, w.sid, w.wb, m.email AS sender, u.email AS recipient
