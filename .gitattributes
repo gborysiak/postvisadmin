@@ -1,1 +1,2 @@
-*.sh text eol=lf
+# LF partout, même sous Windows : le paquet de release est copié tel quel sur le serveur Linux (cron, scripts, SQL).
+* text=auto eol=lf
